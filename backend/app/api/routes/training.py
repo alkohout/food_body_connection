@@ -22,6 +22,7 @@ from app.analysis.training_program import (
     build_session, program, upcoming,
     strength_spacing, user_focus, visible_programs,
 )
+from app.data.body_map import chips_for, regions_for
 from app.data.programs import SESSION_LIMITS
 from app.data.programs import DEFAULT_FOCUS, PROGRAMS
 from app.data.exercise_library import EFFORT, LIBRARY
@@ -307,6 +308,7 @@ def session_checkin(
 
     cutoff = datetime.now(timezone.utc) - timedelta(hours=18)
     logged = {}
+    logged_id = {}
     for log, sym in (
         db.query(SymptomLog, Symptom)
         .join(Symptom, SymptomLog.symptom_id == Symptom.symptom_id)
@@ -320,6 +322,11 @@ def session_checkin(
             prev = logged.get(sym.symptom_id)
             if prev is None or log.symptom_intensity > prev:
                 logged[sym.symptom_id] = log.symptom_intensity
+                # Which row that was, so a tap can change its strength or take
+                # it away again instead of stacking a second entry on top of
+                # the first. The old dropdown wrote a new row per change and
+                # could not undo one at all.
+                logged_id[sym.symptom_id] = log.symptom_log_id
 
     # Which of these has ever been used. The knee family alone is fourteen
     # entries, and offering all of them before every session would bury the
@@ -346,7 +353,50 @@ def session_checkin(
             "limits_session": any(k in low for k in SESSION_LIMITS),
         })
     items.sort(key=lambda i: (not i["limits_session"], i["name"]))
-    return {"items": items, "window_hours": 18}
+
+    # The body map replaces the list above: you tap where it hurts instead of
+    # finding the right words in a card. `items` stays in the response because
+    # the two deploy separately — GitHub Pages serves the new page the moment
+    # it is pushed, while the backend waits to be deployed by hand — and a new
+    # page talking to an older server must still have something to show. The
+    # page prefers `views` and falls back to `items` when they are absent.
+    pairs = [(s.symptom_id, s.symptom_name)
+             for s in db.query(Symptom)
+             .filter(Symptom.user_id == current_user.user_id).all()]
+    focus_keywords = program(focus).get("symptom_keywords") or []
+
+    def _with_logged(groups):
+        """Carry what is already logged onto each option, and the region.
+
+        A region shows the strongest thing logged under it, because that is
+        what the colour has to represent: a knee with mild stiffness and strong
+        posterior pain is not a mild knee.
+        """
+        for g in groups:
+            for o in g["options"]:
+                o["logged"] = logged.get(o["symptom_id"])
+                o["logged_id"] = logged_id.get(o["symptom_id"])
+            lit = [o for o in g["options"] if o["logged"]]
+            g["logged"] = max((o["logged"] for o in lit), default=None)
+            g["logged_labels"] = [o["label"] for o in lit]
+            g["limits_session"] = any(o["limits_session"] for o in g["options"])
+        return groups
+
+    return {
+        "items": items,
+        "window_hours": 18,
+        "views": {
+            view: _with_logged(regions_for(
+                pairs, view,
+                session_limit_keys=tuple(SESSION_LIMITS),
+                focus_keywords=focus_keywords))
+            for view in ("front", "back")
+        },
+        "chips": _with_logged(chips_for(
+            pairs,
+            session_limit_keys=tuple(SESSION_LIMITS),
+            focus_keywords=focus_keywords)),
+    }
 
 
 @router.get("/focus")

@@ -4525,6 +4525,251 @@ function trNextSide(b) {
   return (trRun && trRun.sides[trRun.idx]) || "left";
 }
 
+
+// ---------------------------------------------------------------------------
+// Body map: tap where it hurts.
+//
+// Replaces a card of named symptoms with Mild/Moderate/Severe dropdowns. That
+// card could express everything this can, "Neck pain" included, and it still
+// failed in use: the symptom went unlogged and the 0-10 soreness score was
+// reached for instead, which is wired to the programme's back-off and produced
+// an eased session for a knee that was fine. The problem was never the range
+// of options. It was that they were words in a list.
+//
+// One tap is slight, two medium, three strong, a fourth clears it — her
+// design, and it maps exactly onto the 1-3 intensity the symptom log already
+// stores, so nothing had to be invented to hold it.
+// ---------------------------------------------------------------------------
+
+// Keyed `view:region`, because the same knee offers different aspects from the
+// front than from the back and they are separate groups of symptoms.
+let bmGroups = {};
+let bmOpenPicker = null;
+
+function bmStatus(msg) {
+  const el = getElement("bm-status");
+  if (el) el.textContent = msg || "";
+}
+
+function bmNextLevel(level) {
+  // 0 -> 1 -> 2 -> 3 -> cleared. Four taps is a full circle, so a mis-tap is
+  // always three taps from undone rather than needing another screen.
+  return !level ? 1 : level >= 3 ? 0 : level + 1;
+}
+
+/** Write one option's new strength, and return it, or null if it failed. */
+async function bmApply(option, level) {
+  const body = { symptom_id: option.symptom_id,
+                 date_time: new Date().toISOString(),
+                 intensity: level };
+  let res;
+  if (level === 0) {
+    if (!option.logged_id) return 0;           // nothing written to remove
+    res = await fetch(`${API_URL}/entries/symptoms/${option.logged_id}`, {
+      method: "DELETE", headers: trAuth(),
+    });
+    if (!res.ok) return null;
+    option.logged_id = null;
+    option.logged = null;
+    return 0;
+  }
+  if (option.logged_id) {
+    // Change the row that is already there. Posting again would leave two
+    // entries for one symptom on one day, and the old dropdown did exactly
+    // that on every change.
+    res = await fetch(`${API_URL}/entries/symptoms/${option.logged_id}`, {
+      method: "PATCH",
+      headers: { ...trAuth(), "Content-Type": "application/json" },
+      body: JSON.stringify({ intensity: level }),
+    });
+    if (!res.ok) return null;
+  } else {
+    res = await fetch(`${API_URL}/entries/symptoms`, {
+      method: "POST",
+      headers: { ...trAuth(), "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) return null;
+    const out = await res.json().catch(() => ({}));
+    option.logged_id = out.symptom_log_id ?? null;
+  }
+  option.logged = level;
+  return level;
+}
+
+/** Paint every region and chip from the group data currently in hand. */
+function bmPaint() {
+  document.querySelectorAll(".bm-svg").forEach((svg) => {
+    const view = svg.dataset.view;
+    svg.querySelectorAll(".bm-region").forEach((el) => {
+      const g = bmGroups[`${view}:${el.dataset.region}`];
+      if (!g) {
+        // No symptom behind it, so it is not a target. Left in the markup
+        // because the drawing is shared, and inert here rather than absent.
+        el.style.display = "none";
+        el.removeAttribute("data-level");
+        return;
+      }
+      el.style.display = "";
+      const lit = g.options.filter((o) => o.logged);
+      // The strongest thing under the region, because that is what a single
+      // colour has to stand for: a knee with mild stiffness and strong
+      // posterior pain is not a mild knee.
+      const level = lit.reduce((m, o) => Math.max(m, o.logged), 0);
+      if (level) {
+        el.dataset.level = String(level);
+        el.dataset.limits = lit.some((o) => o.limits_session) ? "1" : "0";
+      } else {
+        el.removeAttribute("data-level");
+        el.removeAttribute("data-limits");
+      }
+      const names = lit.map((o) => `${o.label} (${BM_WORDS[o.logged]})`);
+      el.setAttribute("aria-label",
+        names.length ? `${g.label}: ${names.join(", ")}` : `${g.label}: nothing logged`);
+      const t = el.querySelector("title") || (() => {
+        const n = document.createElementNS("http://www.w3.org/2000/svg", "title");
+        el.appendChild(n);
+        return n;
+      })();
+      t.textContent = el.getAttribute("aria-label");
+    });
+  });
+
+  document.querySelectorAll(".bm-chip").forEach((el) => {
+    const g = bmGroups[el.dataset.group];
+    if (!g) return;
+    const o = g.options[Number(el.dataset.opt)];
+    if (!o) return;
+    if (o.logged) el.dataset.level = String(o.logged);
+    else el.removeAttribute("data-level");
+    el.setAttribute("aria-pressed", o.logged ? "true" : "false");
+    const word = o.logged ? ` — ${BM_WORDS[o.logged]}` : "";
+    el.textContent = (el.dataset.label || o.label) + word;
+  });
+}
+
+const BM_WORDS = { 1: "slight", 2: "medium", 3: "strong" };
+
+/** Cycle one option and repaint. Shared by regions, chips and the picker. */
+async function bmCycle(groupKey, optIndex, labelForStatus) {
+  const g = bmGroups[groupKey];
+  if (!g) return;
+  const o = g.options[optIndex];
+  if (!o) return;
+  const want = bmNextLevel(o.logged || 0);
+  bmStatus("Saving…");
+  const got = await bmApply(o, want);
+  if (got === null) {
+    bmStatus(`Could not save ${labelForStatus} — try again.`);
+    return;
+  }
+  bmPaint();
+  bmStatus(got
+    ? `${labelForStatus}: ${BM_WORDS[got]}. The session has been reworked around it.`
+    : `${labelForStatus} cleared.`);
+  // The plan is recomputed server-side from the symptom log, so it has to be
+  // refetched for the change to show in the session below.
+  await trLoadPlan();
+}
+
+function bmClosePicker() {
+  if (bmOpenPicker) { bmOpenPicker.remove(); bmOpenPicker = null; }
+}
+
+/** The second step for a region covering more than one symptom. */
+function bmOpenRegionPicker(groupKey) {
+  bmClosePicker();
+  const g = bmGroups[groupKey];
+  const host = getElement("tr-bodymap");
+  if (!g || !host) return;
+
+  const panel = trEl("div", null, "bm-picker");
+  panel.appendChild(trEl("p", `${g.label} — whereabouts?`, "bm-picker-title"));
+  const row = trEl("div", null, "bm-chips");
+  g.options.forEach((o, i) => {
+    const b = document.createElement("button");
+    b.type = "button";                 // inside a <form>; a submit would reload
+    b.className = "bm-chip";
+    b.dataset.group = groupKey;
+    b.dataset.opt = String(i);
+    b.dataset.label = o.label;
+    b.textContent = o.label;
+    b.addEventListener("click", () => bmCycle(groupKey, i, `${g.label} ${o.label.toLowerCase()}`));
+    row.appendChild(b);
+  });
+  panel.appendChild(row);
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "bm-picker-close";
+  close.textContent = "Done";
+  close.addEventListener("click", bmClosePicker);
+  panel.appendChild(close);
+
+  const chips = getElement("bm-chips");
+  host.insertBefore(panel, chips);
+  bmOpenPicker = panel;
+  bmPaint();
+}
+
+/** Build the map from a /training/checkin response, or hide it. */
+function trRenderBodyMap(data) {
+  const host = getElement("tr-bodymap");
+  if (!host) return;
+  if (!data) { host.style.display = "none"; return; }
+  host.style.display = "";
+  bmClosePicker();
+
+  bmGroups = {};
+  ["front", "back"].forEach((view) => {
+    (data.views[view] || []).forEach((g) => { bmGroups[`${view}:${g.key}`] = g; });
+  });
+  (data.chips || []).forEach((g) => { bmGroups[`chip:${g.key}`] = g; });
+
+  document.querySelectorAll(".bm-svg").forEach((svg) => {
+    const view = svg.dataset.view;
+    svg.querySelectorAll(".bm-region").forEach((el) => {
+      if (el.dataset.bmWired) return;    // markup is static; wire each once
+      el.dataset.bmWired = "1";
+      el.setAttribute("tabindex", "0");
+      el.setAttribute("role", "button");
+      const act = () => {
+        const key = `${view}:${el.dataset.region}`;
+        const g = bmGroups[key];
+        if (!g) return;
+        // One symptom behind the region means there is nothing to choose, so
+        // asking would be a step for its own sake.
+        if (g.options.length === 1) bmCycle(key, 0, g.label);
+        else bmOpenRegionPicker(key);
+      };
+      el.addEventListener("click", act);
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); act(); }
+      });
+    });
+  });
+
+  const chipRow = getElement("bm-chips");
+  if (chipRow) {
+    chipRow.replaceChildren();
+    (data.chips || []).forEach((g) => {
+      const key = `chip:${g.key}`;
+      g.options.forEach((o, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "bm-chip";
+        b.dataset.group = key;
+        b.dataset.opt = String(i);
+        b.dataset.label = g.label;
+        b.addEventListener("click", () => bmCycle(key, i, g.label));
+        chipRow.appendChild(b);
+      });
+    });
+  }
+
+  bmPaint();
+  bmStatus("");
+}
+
 const TR_LEVELS = [["", "No"], ["1", "Mild"], ["2", "Moderate"], ["3", "Severe"]];
 
 // Asked before the session rather than after, because the answer decides what
@@ -4542,6 +4787,13 @@ async function trLoadCheckin() {
 
   sec.style.display = "";
   box.replaceChildren();
+
+  // The body map replaces the dropdown list. The server still sends `items`,
+  // so a page served by GitHub Pages the instant it is pushed still works
+  // against a backend that has not been deployed yet — and an older backend
+  // sends no `views`, which is what this checks.
+  const useMap = !!(data.views && (data.views.front || []).length);
+  trRenderBodyMap(useMap ? data : null);
 
   // Lead with what has already been logged rather than asking a question the
   // app can mostly answer itself. The point is to confirm, not to re-enter.
@@ -4618,6 +4870,8 @@ async function trLoadCheckin() {
       "Nothing logged in the last 18 hours, so this is a full session. "
       + "Say so below if that is wrong.", "tr-hint"));
   }
+
+  if (useMap) return;          // the map above asks the same question better
 
   data.items.forEach((item) => {
     const row = trEl("div", null, "tr-equip-row");
