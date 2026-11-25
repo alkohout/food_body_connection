@@ -1682,10 +1682,21 @@ function renderAnalysisStats(stats) {
 
       const statDiv = document.createElement("div");
       statDiv.className = "stat-card stat-card--secondary stat-inline";
-      statDiv.innerHTML = `
-        <span class="stat-label">${key}</span>
-        <span class="stat-value">${displayValue ?? "—"}</span>
-      `;
+
+      const labelEl = document.createElement("span");
+      labelEl.className = "stat-label";
+      labelEl.textContent = key;
+
+      // The value column is sized and right-aligned for digits. A phrase put
+      // in it wraps one or two words to a line, so anything that is not a
+      // number is given the leftover width and read left-to-right.
+      const shown = displayValue ?? "—";
+      const isNumeric = shown !== "—" && isFinite(Number(shown));
+      const valueEl = document.createElement("span");
+      valueEl.className = "stat-value" + (isNumeric ? "" : " stat-value--text");
+      valueEl.textContent = shown;
+
+      statDiv.append(labelEl, valueEl);
       extraStatsContainer.appendChild(statDiv);
     });
   }

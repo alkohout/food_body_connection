@@ -371,6 +371,16 @@ textarea:focus {
   font-variant-numeric: tabular-nums; /* Align digits evenly */
 }
 
+/* Stat values that are words rather than a number.  The column above is 80px
+   and right-aligned for digits, which turns a sentence — or a spelled-out date
+   — into a narrow tower of wrapped words. These take the leftover width and
+   read left-to-right instead. */
+.stat-value--text {
+  flex: 1 1 auto;
+  text-align: left;
+  font-variant-numeric: normal;
+}
+
 /* Color indicators */
 .green { color: #2e7d32; }
 .orange { color: #ef6c00; }

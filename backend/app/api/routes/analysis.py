@@ -9,7 +9,11 @@ from app.database import get_db
 from app.api.routes.auth import get_current_user
 from app.models.table_class import User, AllergenLog, SymptomLog, Allergen, Symptom
 from app.data.analysis_data import get_all_allergen_events_df, get_all_symptom_events_df, get_allergen_events_df
-from app.api.routes.plot_time_series_analysis import cycle_length
+from app.api.routes.plot_time_series_analysis import (
+    PHASE_STRENGTHS,
+    cycle_length,
+    cycle_phase,
+)
 from io import BytesIO
 from datetime import date, datetime, time, timezone, timedelta
 from sqlalchemy import text, func, union_all, select, func
@@ -194,6 +198,12 @@ def get_special_user_stats(db: Session, user_id: int, tz_offset: int = 0) -> dic
     if cycle_dates and typical_cycle_length:
         predicted_next_cycle_date = cycle_dates[-1] + timedelta(days=typical_cycle_length)
 
+    # Where today sits in the cycle, and what that phase is good for.  Computed
+    # from the same onsets and the same median gap as the prediction above, so
+    # the phase and the predicted date cannot disagree.
+    today_local = (datetime.now(timezone.utc) + timedelta(minutes=tz_offset)).date()
+    phase = cycle_phase(cycle_dates, today_local) if cycle_dates else None
+
     return {
         # Named for the window it actually measures.  "past month" read as the
         # calendar month, which diverges sharply from a trailing 28-day count
@@ -207,6 +217,17 @@ def get_special_user_stats(db: Session, user_id: int, tz_offset: int = 0) -> dic
         "Predicted next cycle date": (
             predicted_next_cycle_date.strftime("%A, %d %B %Y")
             if predicted_next_cycle_date else None
+        ),
+        # Two cards rather than one: the phase is a fact about where today
+        # sits, the strength is advice about it, and running them together
+        # would make the estimate sound like the instruction.
+        "Cycle phase": (
+            f"{phase['phase']} — day {phase['day']} of ~{phase['cycle']}"
+            + (" (next onset overdue)" if phase["overdue"] else "")
+            if phase else None
+        ),
+        "Phase strength": (
+            PHASE_STRENGTHS.get(phase["phase"]) if phase else None
         ),
     }
 

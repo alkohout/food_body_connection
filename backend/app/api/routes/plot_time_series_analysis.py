@@ -141,6 +141,82 @@ def cycle_length(anchor_days):
     return int(np.median(gaps))
 
 
+# Day 1 of a cycle is the first day of bleeding, so the phase names below are
+# counted from a logged onset.  Only onsets are logged here — not how long the
+# bleed lasted, nor anything that observes ovulation directly (no temperature,
+# no LH) — so two of the three boundaries are conventions rather than
+# measurements, and they are named as such:
+#
+#   MENSTRUAL_DAYS   assumed, because bleed length is not recorded.
+#   LUTEAL_DAYS      the luteal phase is the more stable half of a cycle, so
+#                    ovulation is placed by counting back from the next
+#                    expected onset rather than forward to a fixed day 14.
+#                    That matters for any cycle that is not 28 days: on a
+#                    32-day one, a fixed day 14 lands four days early and
+#                    shortens the luteal phase by the same amount.
+#
+# The result is an estimate from the logged cycle length, and the phase shown
+# is only ever as current as the last onset logged.
+MENSTRUAL_DAYS = 5
+LUTEAL_DAYS = 14
+OVULATION_WINDOW = 1        # days either side of the estimated ovulation day
+
+# Each phase and what it is good for, in the user's own words.
+PHASE_STRENGTHS = {
+    "Menstrual":  "An excellent time to rest.",
+    "Follicular": "An excellent time to plan.",
+    "Ovulation":  "An excellent time to socialise.",
+    "Luteal":     "An excellent time to tick off tasks.",
+}
+
+
+def cycle_phase(anchor_days, today_local):
+    """Which named phase of the cycle today falls in.
+
+    anchor_days must be sorted unique local calendar days of logged onsets and
+    today_local the user's local calendar day, matching cycle_length and
+    _current_phase so every cycle figure on the page agrees.
+
+    Returns {"phase", "day", "cycle", "overdue"} or None when there is not
+    enough history, when the last onset is in the future, or when it is so old
+    that naming a phase would be invention rather than an estimate.
+    """
+    cycle = cycle_length(anchor_days) if len(anchor_days) >= 2 else None
+    if not cycle or cycle < MENSTRUAL_DAYS + 2:
+        return None
+
+    last = anchor_days[-1]
+    days_since = (today_local - last).days
+    if days_since < 0:
+        return None                 # onset logged in the future
+
+    # Past two cycles with nothing logged, the count has lost its anchor: the
+    # same guard _current_phase uses, for the same reason.
+    if days_since > 2 * cycle:
+        return None
+
+    day = days_since + 1            # day 1 is the day of onset itself
+
+    # Counting back from the next expected onset, then clamped so a short cycle
+    # cannot push ovulation into the bleed and leave the follicular phase with
+    # no days at all.
+    ovulation = max(MENSTRUAL_DAYS + 2, cycle - LUTEAL_DAYS)
+
+    if day <= MENSTRUAL_DAYS:
+        phase = "Menstrual"
+    elif day < ovulation - OVULATION_WINDOW:
+        phase = "Follicular"
+    elif day <= ovulation + OVULATION_WINDOW:
+        phase = "Ovulation"
+    else:
+        # Still luteal once the next onset is overdue: the phase has not ended,
+        # it is running late, and `overdue` is what says so.
+        phase = "Luteal"
+
+    return {"phase": phase, "day": day, "cycle": cycle,
+            "overdue": day > cycle}
+
+
 def _current_phase(anchor_days, today_local):
     """Locate today on the peri-event axis.
 
