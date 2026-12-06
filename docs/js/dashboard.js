@@ -3428,8 +3428,6 @@ function trDescribeSet(s) {
   if (s.band_kg) bits.push(`${s.band_kg} kg band`);
   if (s.hold_seconds) bits.push(`${s.hold_seconds}s hold`);
   if (s.side) bits.push(s.side);
-  if (s.rpe) bits.push(`RPE ${s.rpe}`);
-  if (s.pain !== null && s.pain !== undefined) bits.push(`pain ${s.pain}`);
   return bits.join(" · ");
 }
 
@@ -3492,13 +3490,6 @@ function trRenderSession() {
         ? `Day ${trPlan.day} — ${trPlan.theme}`
         : trPlan.theme;
       bar.appendChild(trEl("p", label, "tr-today"));
-      if (trPlan.suggested_because) {
-        const chosen = (trPlan.modes.find((m) => m.key === trPlan.mode) || {}).label;
-        const overridden = trPlan.mode !== trPlan.suggested_mode;
-        bar.appendChild(trEl("p",
-          `${chosen}${overridden ? " (your choice)" : ""} — `
-          + `${trPlan.suggested_because.symptom.toLowerCase()} logged`, "tr-warn"));
-      }
     }
     if (logSection) logSection.style.display = "none";
     trRunnerVisible(false);
@@ -3532,15 +3523,6 @@ function trRenderCurrentSets() {
   box.appendChild(ul);
 }
 
-// Asked once per page load. Skipping is a decision, and re-asking after it
-// would make the button that skips do nothing.
-let trNextDayAsked = false;
-
-// The morning-after score is the input to the back-off rule, so it belongs
-// before the session rather than beside it. Left on the plan page it was a
-// box you could train straight past — and it is not a survey: 4 or more takes
-// the load down a step, so answering it after the fact means it describes a
-// session it could not change.
 // A session the browser lost. The server knew one was open all along — the
 // browser was simply the only thing holding the fact, so a reload threw it
 // away, started the runner from nothing, and left the logged sets stranded
@@ -3573,7 +3555,6 @@ async function trCheckForOpenSession() {
   const resume = trEl("button", "Pick it up", "primary tr-big");
   resume.type = "button";
   resume.addEventListener("click", async () => {
-    if (await trNeedsMorningScore()) return;
     trSession = s;
     trRenderSession();
     // What was being done matters, not just that something was. Resuming an
@@ -3600,7 +3581,7 @@ async function trCheckForOpenSession() {
       headers: { ...trAuth(), "Content-Type": "application/json" },
       body: JSON.stringify({}),
     });
-    await trStartSession();      // which asks for the score if one is due
+    await trStartSession();
   });
   row.append(resume, anew);
   card.appendChild(row);
@@ -3609,27 +3590,7 @@ async function trCheckForOpenSession() {
 }
 
 
-// Does the morning-after score need asking for before anything else happens?
-//
-// Its own function because there are three ways into a session — starting
-// one, picking up an interrupted one, abandoning one to start fresh — and two
-// of them went straight past this. The score drives the back-off rule and
-// leaving a phase, so a route that skips it silently loses the thing the rest
-// of the programme steers by.
-async function trNeedsMorningScore() {
-  if (trNextDayAsked) return false;
-  // The session bar is drawn before the plan has loaded, so a quick tap on
-  // Start arrived with trPlan still null and the question was skipped without
-  // anything appearing to go wrong.
-  if (!trPlan) await trLoadPlan();
-  if (!trPlan || !trPlan.knee || !trPlan.knee.awaiting_next_day) return false;
-  trAskNextDay();
-  return true;
-}
-
-
 async function trStartSession() {
-  if (await trNeedsMorningScore()) return;
   // The session is about to run for an hour or more, so it starts on a fresh
   // token rather than whatever is left of the one from this morning's login.
   await ensureFreshToken();
@@ -3646,77 +3607,6 @@ async function trStartSession() {
   trRenderSession();
   trStartRunner();
 }
-
-function trAskNextDay() {
-  trRunnerVisible(true);
-  const head = getElement("tr-run-progress");
-  const body = getElement("tr-run-body");
-  if (!body) { trNextDayAsked = true; trStartSession(); return; }
-  body.replaceChildren();
-  if (head) head.textContent = "Before you start";
-
-  body.appendChild(trEl("h4", (trPlan && trPlan.soreness_prompt)
-    || "How was the morning after? 0 is pain free, 10 is the worst it has been."));
-  body.appendChild(trEl("p",
-    "This decides today's session: 4 or more and the load comes down a step. "
-    + "0 is a real answer, and it is the one that moves you to the next phase.",
-    "tr-hint"));
-
-  const row = trEl("div", null, "form-row tr-field");
-  row.appendChild(trEl("label", "0 none, 10 worst"));
-  const input = document.createElement("input");
-  input.type = "number";
-  input.min = "0"; input.max = "10"; input.step = "1";
-  input.id = "tr-gate-nextday";
-  row.appendChild(input);
-  body.appendChild(row);
-
-  const status = trEl("p", "", "tr-hint");
-  const nav = trEl("div", null, "tr-nav");
-
-  const save = trEl("button", "Save and start", "primary tr-big");
-  save.type = "button";
-  save.addEventListener("click", async () => {
-    const val = trNum("tr-gate-nextday");
-    if (val === null || val < 0 || val > 10) {
-      status.textContent = "Enter a number from 0 to 10.";
-      return;
-    }
-    status.textContent = "Saving\u2026";
-    if (!(await trSaveNextDayValue(val))) {
-      status.textContent = "Could not save that — try again.";
-      return;
-    }
-    trNextDayAsked = true;
-    // Reloaded before starting, because the score may have just changed what
-    // today's session is.
-    await trLoadPlan();
-    trStartSession();
-  });
-
-  // Not a gate that traps you. Someone who cannot remember should train
-  // rather than be blocked, and a forced answer is a guessed one.
-  const skip = trEl("button", "Skip", "secondary");
-  skip.type = "button";
-  skip.addEventListener("click", () => { trNextDayAsked = true; trStartSession(); });
-
-  nav.append(save, skip);
-  body.appendChild(nav);
-  body.appendChild(status);
-}
-
-
-async function trSaveNextDayValue(val) {
-  if (!trPlan || !trPlan.knee || !trPlan.knee.awaiting_next_day) return false;
-  await ensureFreshToken();
-  const res = await fetch(`${API_URL}/training/sessions/${trPlan.knee.awaiting_next_day}`, {
-    method: "PATCH",
-    headers: { ...trAuth(), "Content-Type": "application/json" },
-    body: JSON.stringify({ next_day_knee: val }),
-  });
-  return res.ok;
-}
-
 
 function trNum(id) {
   const el = getElement(id);
@@ -3739,8 +3629,6 @@ async function trAddSet() {
     band_kg: trNum("tr-band"),
     hold_seconds: trNum("tr-hold"),
     side: sideEl && sideEl.value ? sideEl.value : null,
-    rpe: trNum("tr-rpe"),
-    pain: trNum("tr-pain"),
   };
 
   trSetStatus("tr-status", "Saving…");
@@ -3755,9 +3643,6 @@ async function trAddSet() {
   }
   trSession = await res.json();
   trSetStatus("tr-status", "Saved.");
-  // Reps and load usually repeat across sets, so they are left in place;
-  // pain is cleared because carrying it over would fabricate a reading.
-  ["tr-pain"].forEach((id) => { const el = getElement(id); if (el) el.value = ""; });
   trRenderSession();
 }
 
@@ -3770,8 +3655,6 @@ const TR_EDITABLE = [
   ["weight_kg", "Weight kg", 0.25],
   ["band_kg", "Band kg", 0.5],
   ["hold_seconds", "Hold s", 1],
-  ["rpe", "RPE", 1],
-  ["pain", "Pain", 1],
 ];
 
 async function trDeleteSession(id) {
@@ -3881,12 +3764,6 @@ async function trLoadHistory() {
       { weekday: "short", day: "numeric", month: "short" }), "tr-card-title"));
 
     const bits = [s.session_type.replace("_", " "), `${s.sets.length} sets`];
-    if (s.next_day_knee !== null && s.next_day_knee !== undefined) {
-      // The column is still called next_day_knee; the question it answers is
-      // now about the whole body, so the label comes from the programme.
-      const word = (trPlan && trPlan.soreness_word) || "soreness";
-      bits.push(`next-day ${word} ${s.next_day_knee}/10`);
-    }
     card.appendChild(trEl("p", bits.join(" · "), "tr-hint"));
     if (s.session_note) card.appendChild(trEl("p", s.session_note, "tr-body"));
     if (s.notes) card.appendChild(trEl("p", s.notes, "tr-hint"));
@@ -3963,8 +3840,6 @@ function setupTraining() {
   if (addBtn) addBtn.addEventListener("click", trAddSet);
   const sel = getElement("tr-exercise");
   if (sel) sel.addEventListener("change", trRenderCues);
-  const ndBtn = getElement("tr-nextday-save");
-  if (ndBtn) ndBtn.addEventListener("click", trSaveNextDay);
   const asBtn = getElement("tr-assess-toggle");
   if (asBtn) asBtn.addEventListener("click", trToggleAssessment);
   const planBtn = getElement("tr-plan-toggle");
@@ -4011,7 +3886,6 @@ function setupTraining() {
       await trLoadPlan();
       // After the bar is drawn, because this replaces what is in it.
       await trCheckForOpenSession();
-      await trLoadCheckin();
       await trLoadHistory();
     } catch (err) {
       console.error("training load failed:", err);
@@ -4024,9 +3898,8 @@ function setupTraining() {
 // =========================================================
 // Training: today's prescription
 //
-// The plan comes from the server's rules, not from this file. The knee
-// back-off in particular has to be decided in one place, so the UI only
-// renders what it is told and never computes a load of its own.
+// The plan comes from the server's rules, not from this file: the UI only
+// renders what it is told and never computes a target of its own.
 // =========================================================
 
 let trPlan = null;
@@ -4050,9 +3923,6 @@ function trRenderPlan() {
   if (trPlan.focus_label) {
     card.appendChild(trEl("p", `Programme: ${trPlan.focus_label}`, "tr-hint"));
   }
-  if (trPlan.limits) {
-    card.appendChild(trEl("p", trPlan.limits.note, "tr-warn"));
-  }
   card.appendChild(trEl("p", `Phase ${ph.phase} — ${ph.label}. ${ph.aim}`, "tr-body"));
   card.appendChild(trEl("p", `${ph.sessions_done} strength sessions logged · next phase: ${ph.to_advance}`, "tr-hint"));
   box.appendChild(card);
@@ -4069,12 +3939,6 @@ function trRenderPlan() {
   });
   box.appendChild(swap);
 
-
-  // The knee verdict is the most important line here, so it is called out
-  // rather than left to be inferred from the numbers.
-  const knee = trEl("p", trPlan.knee.reason,
-    trPlan.knee.action === "progress" ? "tr-hint" : "tr-warn");
-  box.appendChild(knee);
 
   trPlan.notes.forEach((n) => box.appendChild(trEl("p", n, "tr-warn")));
 
@@ -4103,16 +3967,9 @@ function trRenderPlan() {
     ol.appendChild(li);
   });
   box.appendChild(ol);
-
-  // Only ask for the score when the server says one is outstanding.
-  const nd = getElement("tr-nextday-section");
-  if (nd) nd.style.display = trPlan.knee.awaiting_next_day ? "" : "none";
-  const prompt = getElement("tr-nextday-prompt");
-  if (prompt && trPlan.soreness_prompt) prompt.textContent = trPlan.soreness_prompt;
 }
 
 let trKindOverride = null;
-let trModeOverride = null;
 
 // Kit arrives in instalments, so what is available is a list rather than a
 // home/away flag. It lives on the profile, not in this browser: it describes
@@ -4349,7 +4206,6 @@ async function trRenderAhead() {
     const mid = trEl("div", null, "tr-ahead-mid");
     mid.appendChild(trEl("span", d.theme, "tr-ahead-theme"));
     if (d.aerobic) mid.appendChild(trEl("span", `\u25b8 ${d.aerobic}`, "tr-ahead-aero"));
-    if (d.deload) mid.appendChild(trEl("span", "easy week", "tr-ahead-deload"));
     row.appendChild(mid);
     list.appendChild(row);
   });
@@ -4480,473 +4336,28 @@ async function trRenderEquipmentPanel() {
 }
 
 
-// Which side is up for the exercise on screen. Module scope because all three
-// renderers need it and each is its own function — reading it from a const in
-// trRenderRunner threw a ReferenceError, and per-side exercises rendered no
-// controls at all.
-// How many logs an exercise still wants. With one side eased off the two
-// sides carry different set counts — two on the sore leg, three on the good
-// one — so the total is their sum. Doubling b.sets took the sore side's
-// number for both, finished the exercise a set early, and the set it dropped
-// was always the good leg's.
+// How many logs an exercise wants: per-side work is logged once per side.
 function trNeeded(b) {
-  if (b && b.side_targets) {
-    return Object.keys(b.side_targets)
-      .reduce((n, k) => n + (b.side_targets[k].sets || 0), 0);
-  }
   return b.per_side ? b.sets * 2 : b.sets;
 }
 
-function trSideCounts(b) {
-  const done = { left: 0, right: 0 };
-  if (trSession && trSession.sets && b) {
-    trSession.sets.forEach((s) => {
-      if (s.exercise_id === b.exercise_id && (s.side === "left" || s.side === "right")) {
-        done[s.side] += 1;
-      }
-    });
-  }
-  return done;
-}
-
-// Straight alternation is right when both sides want the same number, and
-// wrong on the last set when they do not — it would offer the sore leg a
-// third set it was not asked for.
+// Which side is up for the exercise on screen. Sides alternate, left first.
+// Module scope because all three renderers need it.
 function trNextSide(b) {
-  if (b && b.side_targets) {
-    const done = trSideCounts(b);
-    const want = {
-      left: (b.side_targets.left || {}).sets || 0,
-      right: (b.side_targets.right || {}).sets || 0,
-    };
-    if (done.left >= want.left && done.right < want.right) return "right";
-    if (done.right >= want.right && done.left < want.left) return "left";
-  }
   return (trRun && trRun.sides[trRun.idx]) || "left";
 }
 
 
-// ---------------------------------------------------------------------------
-// Body map: tap where it hurts.
-//
-// Replaces a card of named symptoms with Mild/Moderate/Severe dropdowns. That
-// card could express everything this can, "Neck pain" included, and it still
-// failed in use: the symptom went unlogged and the 0-10 soreness score was
-// reached for instead, which is wired to the programme's back-off and produced
-// an eased session for a knee that was fine. The problem was never the range
-// of options. It was that they were words in a list.
-//
-// One tap is slight, two medium, three strong, a fourth clears it — her
-// design, and it maps exactly onto the 1-3 intensity the symptom log already
-// stores, so nothing had to be invented to hold it.
-// ---------------------------------------------------------------------------
-
-// Keyed `view:region`, because the same knee offers different aspects from the
-// front than from the back and they are separate groups of symptoms.
-let bmGroups = {};
-let bmOpenPicker = null;
-
-function bmStatus(msg) {
-  const el = getElement("bm-status");
-  if (el) el.textContent = msg || "";
-}
-
-function bmNextLevel(level) {
-  // 0 -> 1 -> 2 -> 3 -> cleared. Four taps is a full circle, so a mis-tap is
-  // always three taps from undone rather than needing another screen.
-  return !level ? 1 : level >= 3 ? 0 : level + 1;
-}
-
-/** Write one option's new strength, and return it, or null if it failed. */
-async function bmApply(option, level) {
-  const body = { symptom_id: option.symptom_id,
-                 date_time: new Date().toISOString(),
-                 intensity: level };
-  let res;
-  if (level === 0) {
-    if (!option.logged_id) return 0;           // nothing written to remove
-    res = await fetch(`${API_URL}/entries/symptoms/${option.logged_id}`, {
-      method: "DELETE", headers: trAuth(),
-    });
-    if (!res.ok) return null;
-    option.logged_id = null;
-    option.logged = null;
-    return 0;
-  }
-  if (option.logged_id) {
-    // Change the row that is already there. Posting again would leave two
-    // entries for one symptom on one day, and the old dropdown did exactly
-    // that on every change.
-    res = await fetch(`${API_URL}/entries/symptoms/${option.logged_id}`, {
-      method: "PATCH",
-      headers: { ...trAuth(), "Content-Type": "application/json" },
-      body: JSON.stringify({ intensity: level }),
-    });
-    if (!res.ok) return null;
-  } else {
-    res = await fetch(`${API_URL}/entries/symptoms`, {
-      method: "POST",
-      headers: { ...trAuth(), "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) return null;
-    const out = await res.json().catch(() => ({}));
-    option.logged_id = out.symptom_log_id ?? null;
-  }
-  option.logged = level;
-  return level;
-}
-
-/** Paint every region and chip from the group data currently in hand. */
-function bmPaint() {
-  document.querySelectorAll(".bm-svg").forEach((svg) => {
-    const view = svg.dataset.view;
-    svg.querySelectorAll(".bm-region").forEach((el) => {
-      const g = bmGroups[`${view}:${el.dataset.region}`];
-      if (!g) {
-        // No symptom behind it, so it is not a target. Left in the markup
-        // because the drawing is shared, and inert here rather than absent.
-        el.style.display = "none";
-        el.removeAttribute("data-level");
-        return;
-      }
-      el.style.display = "";
-      const lit = g.options.filter((o) => o.logged);
-      // The strongest thing under the region, because that is what a single
-      // colour has to stand for: a knee with mild stiffness and strong
-      // posterior pain is not a mild knee.
-      const level = lit.reduce((m, o) => Math.max(m, o.logged), 0);
-      if (level) {
-        el.dataset.level = String(level);
-        el.dataset.limits = lit.some((o) => o.limits_session) ? "1" : "0";
-      } else {
-        el.removeAttribute("data-level");
-        el.removeAttribute("data-limits");
-      }
-      const names = lit.map((o) => `${o.label} (${BM_WORDS[o.logged]})`);
-      el.setAttribute("aria-label",
-        names.length ? `${g.label}: ${names.join(", ")}` : `${g.label}: nothing logged`);
-      const t = el.querySelector("title") || (() => {
-        const n = document.createElementNS("http://www.w3.org/2000/svg", "title");
-        el.appendChild(n);
-        return n;
-      })();
-      t.textContent = el.getAttribute("aria-label");
-    });
-  });
-
-  document.querySelectorAll(".bm-chip").forEach((el) => {
-    const g = bmGroups[el.dataset.group];
-    if (!g) return;
-    const o = g.options[Number(el.dataset.opt)];
-    if (!o) return;
-    if (o.logged) el.dataset.level = String(o.logged);
-    else el.removeAttribute("data-level");
-    el.setAttribute("aria-pressed", o.logged ? "true" : "false");
-    const word = o.logged ? ` — ${BM_WORDS[o.logged]}` : "";
-    el.textContent = (el.dataset.label || o.label) + word;
-  });
-}
-
-const BM_WORDS = { 1: "slight", 2: "medium", 3: "strong" };
-
-/** Cycle one option and repaint. Shared by regions, chips and the picker. */
-async function bmCycle(groupKey, optIndex, labelForStatus) {
-  const g = bmGroups[groupKey];
-  if (!g) return;
-  const o = g.options[optIndex];
-  if (!o) return;
-  const want = bmNextLevel(o.logged || 0);
-  bmStatus("Saving…");
-  const got = await bmApply(o, want);
-  if (got === null) {
-    bmStatus(`Could not save ${labelForStatus} — try again.`);
-    return;
-  }
-  bmPaint();
-  bmStatus(got
-    ? `${labelForStatus}: ${BM_WORDS[got]}. The session has been reworked around it.`
-    : `${labelForStatus} cleared.`);
-  // The plan is recomputed server-side from the symptom log, so it has to be
-  // refetched for the change to show in the session below.
-  await trLoadPlan();
-}
-
-function bmClosePicker() {
-  if (bmOpenPicker) { bmOpenPicker.remove(); bmOpenPicker = null; }
-}
-
-/** The second step for a region covering more than one symptom. */
-function bmOpenRegionPicker(groupKey) {
-  bmClosePicker();
-  const g = bmGroups[groupKey];
-  const host = getElement("tr-bodymap");
-  if (!g || !host) return;
-
-  const panel = trEl("div", null, "bm-picker");
-  panel.appendChild(trEl("p", `${g.label} — whereabouts?`, "bm-picker-title"));
-  const row = trEl("div", null, "bm-chips");
-  g.options.forEach((o, i) => {
-    const b = document.createElement("button");
-    b.type = "button";                 // inside a <form>; a submit would reload
-    b.className = "bm-chip";
-    b.dataset.group = groupKey;
-    b.dataset.opt = String(i);
-    b.dataset.label = o.label;
-    b.textContent = o.label;
-    b.addEventListener("click", () => bmCycle(groupKey, i, `${g.label} ${o.label.toLowerCase()}`));
-    row.appendChild(b);
-  });
-  panel.appendChild(row);
-  const close = document.createElement("button");
-  close.type = "button";
-  close.className = "bm-picker-close";
-  close.textContent = "Done";
-  close.addEventListener("click", bmClosePicker);
-  panel.appendChild(close);
-
-  const chips = getElement("bm-chips");
-  host.insertBefore(panel, chips);
-  bmOpenPicker = panel;
-  bmPaint();
-}
-
-/** Build the map from a /training/checkin response, or hide it. */
-function trRenderBodyMap(data) {
-  const host = getElement("tr-bodymap");
-  if (!host) return;
-  if (!data) { host.style.display = "none"; return; }
-  host.style.display = "";
-  bmClosePicker();
-
-  bmGroups = {};
-  ["front", "back"].forEach((view) => {
-    (data.views[view] || []).forEach((g) => { bmGroups[`${view}:${g.key}`] = g; });
-  });
-  (data.chips || []).forEach((g) => { bmGroups[`chip:${g.key}`] = g; });
-
-  document.querySelectorAll(".bm-svg").forEach((svg) => {
-    const view = svg.dataset.view;
-    svg.querySelectorAll(".bm-region").forEach((el) => {
-      if (el.dataset.bmWired) return;    // markup is static; wire each once
-      el.dataset.bmWired = "1";
-      el.setAttribute("tabindex", "0");
-      el.setAttribute("role", "button");
-      const act = () => {
-        const key = `${view}:${el.dataset.region}`;
-        const g = bmGroups[key];
-        if (!g) return;
-        // One symptom behind the region means there is nothing to choose, so
-        // asking would be a step for its own sake.
-        if (g.options.length === 1) bmCycle(key, 0, g.label);
-        else bmOpenRegionPicker(key);
-      };
-      el.addEventListener("click", act);
-      el.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); act(); }
-      });
-    });
-  });
-
-  const chipRow = getElement("bm-chips");
-  if (chipRow) {
-    chipRow.replaceChildren();
-    (data.chips || []).forEach((g) => {
-      const key = `chip:${g.key}`;
-      g.options.forEach((o, i) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "bm-chip";
-        b.dataset.group = key;
-        b.dataset.opt = String(i);
-        b.dataset.label = g.label;
-        b.addEventListener("click", () => bmCycle(key, i, g.label));
-        chipRow.appendChild(b);
-      });
-    });
-  }
-
-  bmPaint();
-  bmStatus("");
-}
-
-const TR_LEVELS = [["", "No"], ["1", "Mild"], ["2", "Moderate"], ["3", "Severe"]];
-
-// Asked before the session rather than after, because the answer decides what
-// the session is: a migraine does not mean lighter sets, it means a shorter
-// list. Answering also writes the symptom log, so it is not entered twice.
-async function trLoadCheckin() {
-  const box = getElement("tr-checkin");
-  const sec = getElement("tr-checkin-section");
-  if (!box || !sec) return;
-
-  const res = await fetch(`${API_URL}/training/checkin`, { headers: trAuth() });
-  if (!res.ok) { sec.style.display = "none"; return; }
-  const data = await res.json();
-  if (!data.items.length) { sec.style.display = "none"; return; }
-
-  sec.style.display = "";
-  box.replaceChildren();
-
-  // The body map replaces the dropdown list. The server still sends `items`,
-  // so a page served by GitHub Pages the instant it is pushed still works
-  // against a backend that has not been deployed yet — and an older backend
-  // sends no `views`, which is what this checks.
-  const useMap = !!(data.views && (data.views.front || []).length);
-  trRenderBodyMap(useMap ? data : null);
-
-  // Lead with what has already been logged rather than asking a question the
-  // app can mostly answer itself. The point is to confirm, not to re-enter.
-  const found = data.items.filter((i) => i.logged);
-  const because = trPlan && trPlan.suggested_because;
-  if (because) {
-    // Report the finding, then offer the choice. The log says what happened
-    // this morning; it does not know whether a triptan has since worked.
-    // Formatted by the server from the offset the request already carries,
-    // rather than parsed here — browsers differ on ISO strings and this one
-    // was showing UTC.
-    box.appendChild(trEl("p", "Picked up from your log", "tr-card-title"));
-    box.appendChild(trEl("p",
-      `${because.symptom} logged as ${because.level_word} on `
-      + `${because.logged_at_local}. `
-      + `Suggested: ${(trPlan.modes.find((m) => m.key === trPlan.suggested_mode) || {}).label}.`,
-      "tr-warn"));
-
-    const row = trEl("div", null, "tr-modes");
-    (trPlan.modes || []).forEach((m) => {
-      const btn = trEl("button", m.label, m.key === trPlan.mode ? "primary" : "secondary");
-      btn.type = "button";
-      btn.addEventListener("click", async () => {
-        // Null when picking the suggestion back, so it goes on following the
-        // log rather than being pinned to a stale choice.
-        trModeOverride = m.key === trPlan.suggested_mode ? null : m.key;
-        await trLoadPlan();
-        await trLoadCheckin();
-      });
-      row.appendChild(btn);
-    });
-    box.appendChild(row);
-
-    // Two things shorten a session and only one of them was here. "Full
-    // session" lifts the symptom limit; it does not turn a recovery day into
-    // a training one, and pressing it and still getting a short list reads as
-    // the button not working.
-    const dayRow = trEl("div", null, "tr-modes");
-    const isStrength = trPlan.kind === "strength";
-    dayRow.appendChild(trEl("span",
-      isStrength ? "Strength day" : "Practice day — strength was yesterday",
-      "tr-hint"));
-    const swapDay = trEl("button",
-      isStrength ? "Make it practice only" : "Make it a strength day", "secondary");
-    swapDay.type = "button";
-    swapDay.addEventListener("click", async () => {
-      trKindOverride = isStrength ? "practice" : "strength";
-      await trLoadPlan();
-      await trLoadCheckin();
-    });
-    dayRow.appendChild(swapDay);
-    box.appendChild(dayRow);
-    box.appendChild(trEl("p",
-      `${trPlan.blocks.length} exercises in today's session as it stands.`,
-      "tr-hint"));
-
-    if (trPlan.limits && trPlan.limits.overridden) {
-      box.appendChild(trEl("p", trPlan.limits.note, "tr-body"));
-    } else if (trPlan.mode === "full") {
-      box.appendChild(trEl("p",
-        "Training in full despite the log. Stop if it turns out to be optimistic.",
-        "tr-body"));
-    } else {
-      box.appendChild(trEl("p", because.note, "tr-body"));
-    }
-  } else if (found.length) {
-    box.appendChild(trEl("p", "Logged today", "tr-card-title"));
-    box.appendChild(trEl("p",
-      found.map((i) => i.name).join(", ")
-      + " — noted, and the load has been eased where it applies.", "tr-hint"));
-  } else {
-    box.appendChild(trEl("p", "How are you today?", "tr-card-title"));
-    box.appendChild(trEl("p",
-      "Nothing logged in the last 18 hours, so this is a full session. "
-      + "Say so below if that is wrong.", "tr-hint"));
-  }
-
-  if (useMap) return;          // the map above asks the same question better
-
-  data.items.forEach((item) => {
-    const row = trEl("div", null, "tr-equip-row");
-    const label = trEl("span");
-    label.appendChild(trEl("div", item.name));
-    if (item.limits_session) {
-      label.appendChild(trEl("div", "changes what the session contains", "tr-hint"));
-    }
-    row.appendChild(label);
-
-    const sel = document.createElement("select");
-    TR_LEVELS.forEach(([v, text]) => {
-      const o = trEl("option", text);
-      o.value = v;
-      o.selected = String(item.logged ?? "") === v;
-      sel.appendChild(o);
-    });
-    const status = trEl("span", "", "tr-hint");
-    sel.addEventListener("change", async () => {
-      if (!sel.value) {
-        // Nothing to un-log: an entry already written stays written. Removing
-        // it is a deliberate act, on the log itself.
-        status.textContent = "Already logged — remove it in Log Symptom.";
-        return;
-      }
-      status.textContent = "Saving…";
-      const r = await fetch(`${API_URL}/entries/symptoms`, {
-        method: "POST",
-        headers: { ...trAuth(), "Content-Type": "application/json" },
-        body: JSON.stringify({
-          symptom_id: item.symptom_id,
-          date_time: new Date().toISOString(),
-          intensity: Number(sel.value),
-        }),
-      });
-      status.textContent = r.ok ? "Logged." : `Failed (${r.status}).`;
-      if (r.ok) {
-        await trLoadPlan();      // limits are recomputed here
-        await trLoadCheckin();   // which this then reports
-      }
-    });
-    row.appendChild(sel);
-    row.appendChild(status);
-    box.appendChild(row);
-  });
-}
-
 async function trLoadPlan() {
   const tz = new Date().getTimezoneOffset();
   const q = `tz_offset=${tz}`
-    + (trKindOverride ? `&kind=${trKindOverride}` : "")
-    + (trModeOverride ? `&mode=${trModeOverride}` : "");
+    + (trKindOverride ? `&kind=${trKindOverride}` : "");
   const res = await fetch(`${API_URL}/training/today?${q}`, { headers: trAuth() });
   trPlan = res.ok ? await res.json() : null;
   trRenderPlan();
   // Here rather than at each call site: every path that refreshes the plan
   // should refresh the walk with it, and there are a dozen of them.
   await trRenderAerobic();
-}
-
-async function trSaveNextDay() {
-  if (!trPlan || !trPlan.knee.awaiting_next_day) return;
-  const val = trNum("tr-nextday");
-  if (val === null || val < 0 || val > 10) {
-    trSetStatus("tr-nextday-status", "Enter a number from 0 to 10.");
-    return;
-  }
-  trSetStatus("tr-nextday-status", "Saving…");
-  if (!(await trSaveNextDayValue(val))) {
-    trSetStatus("tr-nextday-status", "Could not save that — try again.");
-    return;
-  }
-  trSetStatus("tr-nextday-status", "Saved — today's plan updated.");
-  await trLoadPlan();
-  await trLoadHistory();
 }
 
 async function trToggleAssessment() {
@@ -5001,9 +4412,8 @@ async function trToggleAssessment() {
 //
 // Walks the plan one exercise at a time, counting reps and timing holds, so
 // nothing has to be remembered or typed mid-set. Skipping is first-class: a
-// migraine or a sore knee should cut the session short without the log
-// pretending the work was done. A skipped exercise is simply not logged, so
-// the progression engine keeps using the last time it was actually performed.
+// skipped exercise is simply not logged, so next time it picks up from the
+// last time it was actually performed.
 // =========================================================
 
 let trRun = null;
@@ -5102,10 +4512,6 @@ function trStartRunner(blocks) {
 }
 
 async function trStartAssessment() {
-  // The fourth way into a session, and it was the one still going round the
-  // question. A baseline test is max efforts on a knee whose state the app has
-  // not asked about.
-  if (await trNeedsMorningScore()) return;
   const res = await fetch(`${API_URL}/training/assessment`, { headers: trAuth() });
   if (!res.ok) {
     trSetStatus("tr-status", `Could not load the assessment (${res.status}).`);
@@ -5283,30 +4689,17 @@ function trRenderRunner() {
   else if (b.routine_note) body.appendChild(trEl("p", b.routine_note, "tr-hint"));
   // Left and right together are one set, which is how it is counted when
   // doing it. Half a set shows what is left rather than a fraction.
-  // Pairs only make sense when both sides want the same number of them.
-  const setsDone = b.side_targets ? doneCount
-    : (b.per_side ? Math.floor(doneCount / 2) : doneCount);
-  const setsWanted = b.side_targets ? needed : b.sets;
+  const setsDone = b.per_side ? Math.floor(doneCount / 2) : doneCount;
+  const setsWanted = b.sets;
   let progress = `Sets done: ${setsDone} of ${setsWanted}`;
-  if (b.per_side && !b.side_targets && doneCount % 2 === 1) {
+  if (b.per_side && doneCount % 2 === 1) {
     progress += ` · ${nextSide} side to finish this one`;
-  } else if (b.side_targets && doneCount < needed) {
-    progress += ` · ${nextSide} next`;
   }
   body.appendChild(trEl("p", progress, "logs-loading"));
 
   if (b.scheme === "check") trRenderCheck(body, b);
   else if (b.scheme === "iso") trRenderTimer(body, b);
   else trRenderCounter(body, b);
-
-  // Pain is asked for every exercise because it is what drives the back-off
-  // rule, but never required — a blank is honest, a zero would not be.
-  const painWrap = trEl("div", null, "form-row tr-field");
-  painWrap.appendChild(trEl("label", "Pain (optional) — 0 none, 10 worst"));
-  const painIn = document.createElement("input");
-  painIn.type = "number"; painIn.min = "0"; painIn.max = "10"; painIn.id = "tr-run-pain";
-  painWrap.appendChild(painIn);
-  body.appendChild(painWrap);
 
   // One way out, matched to where you actually are. With nothing logged,
   // moving on IS skipping, so offering both was a distinction without a
@@ -5480,19 +4873,6 @@ function trRenderCounter(body, b) {
     });
     sideSel.value = trNextSide(b);
     sideSel.addEventListener("change", () => { trRun.sides[trRun.idx] = sideSel.value; });
-    // When the sides have different targets, the counter follows the side
-    // being worked. Otherwise the sore side gets the good side's number,
-    // which is the whole thing the split was meant to avoid.
-    if (b.side_targets) {
-      const applySide = () => {
-        const spec = b.side_targets[sideSel.value];
-        if (spec && spec.reps !== null && spec.reps !== undefined) {
-          val.textContent = spec.reps;
-        }
-      };
-      sideSel.addEventListener("change", applySide);
-      applySide();
-    }
     sRow.appendChild(sideSel);
     body.appendChild(sRow);
   }
@@ -5517,8 +4897,7 @@ function trRenderCounter(body, b) {
 }
 
 function trRenderTimer(body, b) {
-  // let, not const: a side-specific hold changes the target when the side does.
-  let target = b.target_seconds || 0;
+  const target = b.target_seconds || 0;
 
   // Counts down, so what is on screen is how much is left rather than how
   // much has gone. With no target to count towards it falls back to counting
@@ -5544,19 +4923,6 @@ function trRenderTimer(body, b) {
     });
     sideSel.value = trNextSide(b);
     sideSel.addEventListener("change", () => { trRun.sides[trRun.idx] = sideSel.value; });
-    if (b.side_targets) {
-      const applySide = () => {
-        const spec = b.side_targets[sideSel.value];
-        if (spec && spec.seconds) {
-          target = spec.seconds;
-          trTimerStop();
-          display.textContent = shown(0);
-          caption.textContent = `of ${target}s`;
-        }
-      };
-      sideSel.addEventListener("change", applySide);
-      applySide();
-    }
     sRow.appendChild(sideSel);
     body.appendChild(sRow);
   }
@@ -5655,13 +5021,10 @@ function trRenderTimer(body, b) {
 async function trLogRunSet(b, fields) {
   if (!trSession) return;
   await ensureFreshToken();
-  const painEl = getElement("tr-run-pain");
-  const pain = painEl && painEl.value !== "" ? Number(painEl.value) : null;
   const idx = trRun.idx;
   const payload = {
     exercise_id: b.exercise_id,
     set_number: (trRun.done[idx] || 0) + 1,
-    pain,
     ...fields,
   };
   const res = await fetch(`${API_URL}/training/sessions/${trSession.session_id}/sets`, {
@@ -5736,7 +5099,6 @@ async function trFinishSession() {
 
   trTimerStop();
   trKindOverride = null;
-  trModeOverride = null;
   trRunKind = "plan";
   trRun = null;
   trSession = null;

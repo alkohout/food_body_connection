@@ -46,5 +46,4 @@ Each one names the bug it exists for. Keep that: a test whose reason has been
 forgotten is the first thing deleted when it becomes inconvenient.
 
 And check a new test can fail — remove the fix it guards and watch it go red
-before trusting it. The morning-score test was verified that way: with the
-gate taken out it failed three checks, one of them a crash nobody had noticed.
+before trusting it.

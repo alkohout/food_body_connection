@@ -1,7 +1,7 @@
 """The training programmes themselves, separate from the engine that runs them.
 
-The engine — progression, stalls, deloads, equipment substitution, the
-back-off rule — is about managing load and knows nothing about anybody's
+The engine — progression, stalls and equipment substitution — is about
+managing load and knows nothing about anybody's
 goals. What differs between people is which exercises, in what order, and
 what the baseline tests are. That lives here.
 
@@ -284,19 +284,6 @@ PROGRAMS = {
         "phases": GENERAL_PHASES,
         "maintenance": GENERAL_MAINTENANCE,
         "assessment": GENERAL_ASSESSMENT,
-        # The word for the morning-after score. Same measurement either way;
-        # asking someone without knee trouble to rate their knee would get a
-        # meaningless number back.
-        "soreness": "soreness",
-        "soreness_prompt": "Any lingering soreness this morning? 0 is none, 10 is the worst it has been.",
-        # Symptom-log names that should hold training back. Matched as
-        # substrings, case-insensitively, against what the user actually
-        # tracks — the point of one database is that logging a sore knee in
-        # the morning reaches the afternoon's session.
-        "symptom_keywords": ["joint pain", "muscle pain", "body ache"],
-        # Which body areas a back-off applies to. None means all of them:
-        # general soreness is usually everywhere.
-        "soreness_targets": None,
     },
     "knee": {
         "label": "Knee stability",
@@ -309,33 +296,6 @@ PROGRAMS = {
         "phases": KNEE_PHASES,
         "maintenance": KNEE_MAINTENANCE,
         "assessment": KNEE_ASSESSMENT,
-        # The morning-after score asks about the whole body, not the knee.
-        #
-        # It was a knee question for 58 scored sessions and came back 0 on 54
-        # of them, 1 on three and 2 on one. The back-off threshold is 4, so in
-        # five months it never once fired: a daily prompt answered faithfully
-        # and incapable of changing anything. Meanwhile the things that
-        # actually derail a session here — a migraine, nausea, a stiff neck —
-        # had no way into this measurement at all.
-        #
-        # The score still gates the phase, which is why it could not simply be
-        # dropped: with no scores at all `current_phase` has no evidence to
-        # promote on and falls back to phase 1, so deleting the prompt would
-        # have demoted a programme that has been running at phase 3.
-        "soreness": "soreness",
-        "soreness_prompt": "How did yesterday's session leave you? 0 is fine, 10 is the worst it has been.",
-        "symptom_keywords": ["knee"],
-        # Which exercises a back-off reaches, and it depends on what caused it.
-        #
-        # A logged knee symptom is still a reason to ease off the legs and not
-        # the press-ups, so these targets apply to it exactly as before. Hips
-        # are included because they control how the knee tracks.
-        #
-        # The morning-after score is no longer narrowed by them, because it no
-        # longer asks about the knee: a whole-body answer that only reached the
-        # legs would be easing off something other than what was reported. The
-        # engine tells the two apart by `from_symptom_log`.
-        "soreness_targets": {"knee", "hip", "calf", "posterior"},
     },
 }
 
@@ -382,50 +342,6 @@ DEFAULT_FOCUS = "general"
 # which is right for a pull-apart or a hip abduction — would be backwards.
 ASSIST_BANDS = {"spanish squat", "single leg squat"}
 
-# Movements to stand down while the back-outer corner of the knee is sore.
-#
-# Pain there points at the tendons and muscles crossing it — the lateral
-# hamstring, popliteus, outer calf — rather than at anything inside the joint,
-# and those are loaded hardest by deep knee bend, by lunging patterns, and by
-# banded lateral work. Trimming the volume of those is not the right answer;
-# a shallower lunge is still a lunge. They come out until it settles.
-#
-# What deliberately stays: clamshells and standing hip abduction. The knee
-# collapsing inward is the mechanism underneath all of this, and hip abductor
-# work is the fix for it — low load, no knee bend, and stopping it would treat
-# the episode while leaving the cause alone.
-POSTEROLATERAL_REST = {
-    "lunge", "split squat", "supported single leg squat", "single leg squat",
-    "lateral band walk", "cossack shifts", "lateral step down",
-    "anterior step down", "step up",
-}
-
-# What a stiff or sore neck least wants: load carried through the shoulders and
-# upper traps, anything pressed or reached overhead, and the two movements that
-# hold the head off the floor against gravity.
-#
-# Named movements rather than the "upper" target, because that target is the
-# whole upper body — a bicep curl and a band pull-apart are on it, and neither
-# has anything to do with a neck. Dropping all of them to spare the neck would
-# take out most of two training days for no reason.
-#
-# These are reasoned choices about which patterns load the neck, not clinical
-# guidance, and a neck that stays sore is worth a physiotherapist rather than a
-# rule in a file.
-NECK_REST = {
-    "dumbbell shoulder press", "pike push up", "farmer's carry",
-    "tube lat pulldown", "tube single arm lat pulldown", "prone y raise",
-    "sit up",
-}
-
-# Loaded end-range hamstring work, which is what an irritated hamstring tendon
-# least wants. The kick ladder is goal work and can wait a fortnight.
-HAMSTRING_END_RANGE = {
-    "hamstring contract-relax", "active straight-leg raise hold",
-    "standing front kick hold", "supine hamstring stretch",
-    "standing hamstring stretch", "romanian deadlift",
-}
-
 # What bookends a session when the user has not built their own routine. A
 # starting point only: practice is personal — tai chi, yoga, a warm-up walk —
 # and lives in the practice_item table, not in a programme. Appending one
@@ -440,87 +356,3 @@ PRACTICE = {
         "after": [Block("Stretches", "check", 1, 0, 0)],
     },
 }
-
-
-# ──────────────────────────────────────────────────────────────────────────
-# Days when the session should be a different shape, not just lighter
-# ──────────────────────────────────────────────────────────────────────────
-#
-# The back-off rule answers "how much", which is the right question for a sore
-# knee. A migraine is a different question: the problem is bending down and
-# exerting at all, so what is needed is a shorter list, not smaller numbers.
-#
-# Matched on the symptom name as a substring, and keyed by the intensity
-# logged. An intensity with no entry imposes no limit.
-SESSION_LIMITS = {
-    # Headache carries the migraine thresholds rather than milder ones: for
-    # this user a headache is a migraine, and migraine itself was never logged
-    # once in 73 headache entries. Two symptoms for one experience meant the
-    # one being used was the one being treated as the lesser.
-    "headache": {
-        1: {"max_exertion": 2, "allow_floor": True,
-            "note": "Mild headache: the demanding work is out, the rest stands."},
-        2: {"max_exertion": 1, "allow_floor": False,
-            "note": "Headache: gentle and upright only — nothing that needs "
-                    "bending down or real effort."},
-        3: {"max_exertion": 1, "allow_floor": False,
-            "note": "Bad headache: gentle and upright only. Stop at any point; "
-                    "keeping the habit is the whole aim today."},
-    },
-    # Fatigue limits effort but not position — lying down is easier when tired,
-    # not harder, so the floor stays available where a headache would rule it
-    # out.
-    "fatigue": {
-        1: {"max_exertion": 2, "allow_floor": True,
-            "note": "A bit flat: the demanding work is out."},
-        2: {"max_exertion": 1, "allow_floor": True,
-            "note": "Tired: gentle work only. Lying down is fine — it is effort "
-                    "that is the problem today, not position."},
-        3: {"max_exertion": 1, "allow_floor": True,
-            "note": "Very tired: gentle work only, and stopping early is a "
-                    "reasonable outcome."},
-    },
-    # Nausea takes the same shape as a headache rather than as fatigue: it is
-    # bending down and getting back up that provokes it, so the floor closes
-    # before the effort ceiling does.
-    "nausea": {
-        1: {"max_exertion": 2, "allow_floor": True,
-            "note": "Queasy: the demanding work is out, the rest stands."},
-        2: {"max_exertion": 1, "allow_floor": False,
-            "note": "Nausea: gentle and upright only — getting down to the "
-                    "floor and back up is what makes it worse."},
-        3: {"max_exertion": 1, "allow_floor": False,
-            "note": "Bad nausea: gentle and upright only, and stopping early "
-                    "is a reasonable outcome."},
-    },
-    # A neck is the one symptom here that rules out a pattern rather than a
-    # level of effort. At mild it costs nothing but the overhead work, which is
-    # why it leaves the effort ceiling alone: skipping a whole session for a
-    # stiff neck loses training that the neck was never going to mind.
-    "neck": {
-        1: {"max_exertion": 3, "allow_floor": True, "rest_names": NECK_REST,
-            "note": "Stiff neck: the overhead work and the loaded carry are "
-                    "out. The rest of the session stands."},
-        2: {"max_exertion": 2, "allow_floor": True, "rest_names": NECK_REST,
-            "note": "Sore neck: nothing overhead or carried through the "
-                    "shoulders, and the demanding work is out with it."},
-        3: {"max_exertion": 1, "allow_floor": True, "rest_names": NECK_REST,
-            "note": "Bad neck: gentle work only, and nothing overhead or "
-                    "loaded through the shoulders."},
-    },
-}
-
-
-# The three shapes a session can take. A logged symptom suggests one of these;
-# it does not impose it. Someone who has taken something and feels fine knows
-# more about today than their morning log does, and an app that refuses them a
-# session on the strength of it is wrong — and teaches them not to log.
-MODES = {
-    "full":    {"max_exertion": 3, "allow_floor": True,
-                "label": "Full session", "note": "Full session."},
-    "reduced": {"max_exertion": 2, "allow_floor": True,
-                "label": "Reduced", "note": "Reduced: the demanding work is out."},
-    "gentle":  {"max_exertion": 1, "allow_floor": False,
-                "label": "Gentle", "note": "Gentle: upright, no real effort."},
-}
-MODE_ORDER = ["full", "reduced", "gentle"]

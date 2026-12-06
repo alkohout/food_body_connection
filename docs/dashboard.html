@@ -1021,93 +1021,6 @@
     <!-- Documents tab -->
     <form id="training-form" class="form">
 
-      <!-- Declared before starting, because it changes what the session is. -->
-      <section class="med-section" id="tr-checkin-section" style="display:none">
-        <div id="tr-checkin" class="tr-card"></div>
-
-        <!-- Static markup, not built by the renderer: logging a symptom
-             reloads the plan and re-renders the card above, which would wipe a
-             half-finished tap out from under the thumb. -->
-        <div id="tr-bodymap" class="tr-card" style="display:none">
-          <p class="tr-card-title">Anything bothering you?</p>
-          <p class="tr-hint">Tap where it is. Tap again for worse — slight,
-            medium, strong — and a fourth time to clear it.</p>
-          <div class="bm-views">
-        <figure class="bm-figure">
-            <svg class="bm-svg" data-view="front" viewBox="0 0 200 440"
-                 role="group" aria-label="front of the body — tap where it hurts">
-              <g class="bm-silhouette" aria-hidden="true">
-                <ellipse cx="100" cy="40" rx="24" ry="28"/>
-                <rect x="89" y="62" width="22" height="22" rx="7"/>
-                <path d="M70,84 C62,88 60,98 61,108 L66,170 L68,218 L132,218
-                         L134,170 L139,108 C140,98 138,88 130,84 Z"/>
-                <path d="M66,88 C56,93 52,106 50,124 L44,196 L42,248 L54,250
-                         L58,198 L64,128 Z"/>
-                <path d="M134,88 C144,93 148,106 150,124 L156,196 L158,248
-                         L146,250 L142,198 L136,128 Z"/>
-                <path d="M69,218 L69,290 L73,342 L75,402 L71,416 L93,416
-                         L93,402 L95,342 L98,290 L99,218 Z"/>
-                <path d="M101,218 L102,290 L105,342 L107,402 L107,416 L129,416
-                         L125,402 L127,342 L131,290 L131,218 Z"/>
-              </g>
-              <g class="bm-regions">
-                <ellipse class="bm-region" data-region="head"
-                         cx="100" cy="40" rx="25" ry="29"/>
-                <rect class="bm-region" data-region="neck"
-                      x="86" y="60" width="28" height="26" rx="9"/>
-                <ellipse class="bm-region" data-region="abdomen"
-                         cx="100" cy="183" rx="31" ry="27"/>
-                <ellipse class="bm-region" data-region="knee_left"
-                         cx="84" cy="292" rx="18" ry="19"/>
-                <ellipse class="bm-region" data-region="knee_right"
-                         cx="116" cy="292" rx="18" ry="19"/>
-              </g>
-            </svg>
-            <figcaption>Front</figcaption>
-          </figure>
-        <figure class="bm-figure">
-            <svg class="bm-svg" data-view="back" viewBox="0 0 200 440"
-                 role="group" aria-label="back of the body — tap where it hurts">
-              <g class="bm-silhouette" aria-hidden="true">
-                <ellipse cx="100" cy="40" rx="24" ry="28"/>
-                <rect x="89" y="62" width="22" height="22" rx="7"/>
-                <path d="M70,84 C62,88 60,98 61,108 L66,170 L68,218 L132,218
-                         L134,170 L139,108 C140,98 138,88 130,84 Z"/>
-                <path d="M66,88 C56,93 52,106 50,124 L44,196 L42,248 L54,250
-                         L58,198 L64,128 Z"/>
-                <path d="M134,88 C144,93 148,106 150,124 L156,196 L158,248
-                         L146,250 L142,198 L136,128 Z"/>
-                <path d="M69,218 L69,290 L73,342 L75,402 L71,416 L93,416
-                         L93,402 L95,342 L98,290 L99,218 Z"/>
-                <path d="M101,218 L102,290 L105,342 L107,402 L107,416 L129,416
-                         L125,402 L127,342 L131,290 L131,218 Z"/>
-              </g>
-              <g class="bm-regions">
-                <ellipse class="bm-region" data-region="head"
-                         cx="100" cy="40" rx="25" ry="29"/>
-                <rect class="bm-region" data-region="neck"
-                      x="86" y="60" width="28" height="26" rx="9"/>
-                <ellipse class="bm-region" data-region="abdomen"
-                         cx="100" cy="183" rx="31" ry="27"/>
-                <ellipse class="bm-region" data-region="knee_left"
-                         cx="116" cy="292" rx="18" ry="19"/>
-                <ellipse class="bm-region" data-region="knee_right"
-                         cx="84" cy="292" rx="18" ry="19"/>
-              </g>
-            </svg>
-            <figcaption>Back</figcaption>
-          </figure>
-          </div>
-          <div id="bm-chips" class="bm-chips"></div>
-          <div class="bm-legend" aria-hidden="true">
-            <span class="bm-key bm-lv1"></span><span>Slight</span>
-            <span class="bm-key bm-lv2"></span><span>Medium</span>
-            <span class="bm-key bm-lv3"></span><span>Strong</span>
-          </div>
-          <p id="bm-status" class="tr-hint" role="status"></p>
-        </div>
-      </section>
-
       <!-- The session itself comes first: that is what the tab is for. -->
       <section class="med-section">
         <div id="tr-session-bar">
@@ -1128,10 +1041,10 @@
       <section class="med-section" id="tr-note-section" style="display:none">
         <div class="tr-card">
           <p class="tr-card-title">Anything worth noting?</p>
-          <p class="tr-hint">How the session actually went, in your words —
+          <p class="tr-hint">Skipped something, or felt off? Say so here —
             saved when you finish.</p>
           <textarea id="tr-session-note" rows="2" maxlength="2000"
-                    placeholder="e.g. eased off, nausea — skipped upper body, stiff neck"></textarea>
+                    placeholder="e.g. headache — skipped the floor work"></textarea>
         </div>
       </section>
 
@@ -1139,20 +1052,6 @@
            it happens at another time of day than the training. -->
       <section class="med-section" id="tr-aerobic-section" style="display:none">
         <div class="tr-card tr-notice" id="tr-aerobic"></div>
-      </section>
-
-      <!-- Only shown when a score is actually outstanding. -->
-      <section class="med-section" id="tr-nextday-section" style="display:none">
-        <div class="tr-card tr-notice">
-          <p class="tr-card-title" id="tr-nextday-prompt">How was the morning after?</p>
-          <p class="tr-hint">This is what decides whether load goes up.</p>
-          <div class="tr-inline">
-            <input type="number" id="tr-nextday" min="0" max="10" step="1"
-                   placeholder="0 = none, 10 = worst" />
-            <button type="button" id="tr-nextday-save" class="secondary">Save</button>
-          </div>
-          <p class="tr-hint" id="tr-nextday-status"></p>
-        </div>
       </section>
 
       <!-- Everything else is tucked behind a toggle. -->
@@ -1202,14 +1101,6 @@
               <option value="left">Left</option>
               <option value="right">Right</option>
             </select>
-          </div>
-          <div class="form-row">
-            <label for="tr-rpe">RPE (1-10)</label>
-            <input type="number" id="tr-rpe" min="1" max="10" step="1" placeholder="7" />
-          </div>
-          <div class="form-row">
-            <label for="tr-pain">Knee pain (0-10)</label>
-            <input type="number" id="tr-pain" min="0" max="10" step="1" placeholder="0" />
           </div>
           <button type="button" id="tr-add-set" class="secondary">Add set</button>
           <p class="tr-hint" id="tr-status"></p>

@@ -7,7 +7,6 @@ proof of ownership.
 """
 import json
 from datetime import datetime, timedelta, timezone
-from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from pydantic import BaseModel, Field
@@ -22,14 +21,11 @@ from app.analysis.training_program import (
     build_session, program, upcoming,
     strength_spacing, user_focus, visible_programs,
 )
-from app.data.body_map import chips_for, regions_for
-from app.data.programs import SESSION_LIMITS
 from app.data.programs import DEFAULT_FOCUS, PROGRAMS
 from app.data.exercise_library import EFFORT, LIBRARY
 from app.database import get_db
 from app.models.table_class import (
-    Exercise, PracticeItem, SetLog, Symptom, SymptomLog, TrainingProfile,
-    User, WorkoutSession,
+    Exercise, PracticeItem, SetLog, TrainingProfile, User, WorkoutSession,
 )
 from app.schemas import (
     ExerciseCreate, ExerciseOut,
@@ -123,7 +119,6 @@ def _session_out(s: WorkoutSession) -> dict:
         "overall_rpe": s.overall_rpe,
         "notes": s.notes,
         "session_note": s.session_note,
-        "next_day_knee": s.next_day_knee,
         "sets": [
             {
                 "set_id": st.set_id,
@@ -290,113 +285,6 @@ def delete_set(
         raise HTTPException(status_code=404, detail="Set not found.")
     db.delete(st)
     db.commit()
-
-
-@router.get("/checkin")
-def session_checkin(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    """Symptoms worth declaring before a session, and what is already logged.
-
-    Only the ones that change something: those that limit what a session may
-    contain, and those the programme backs off for. Offering the whole symptom
-    list would bury the two or three that matter.
-    """
-    focus = user_focus(db, current_user.user_id)
-    keywords = set(SESSION_LIMITS) | set(program(focus).get("symptom_keywords") or [])
-
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=18)
-    logged = {}
-    logged_id = {}
-    for log, sym in (
-        db.query(SymptomLog, Symptom)
-        .join(Symptom, SymptomLog.symptom_id == Symptom.symptom_id)
-        .filter(SymptomLog.user_id == current_user.user_id)
-        .all()
-    ):
-        if not log.date_time:
-            continue
-        when = log.date_time if log.date_time.tzinfo else log.date_time.replace(tzinfo=timezone.utc)
-        if when >= cutoff:
-            prev = logged.get(sym.symptom_id)
-            if prev is None or log.symptom_intensity > prev:
-                logged[sym.symptom_id] = log.symptom_intensity
-                # Which row that was, so a tap can change its strength or take
-                # it away again instead of stacking a second entry on top of
-                # the first. The old dropdown wrote a new row per change and
-                # could not undo one at all.
-                logged_id[sym.symptom_id] = log.symptom_log_id
-
-    # Which of these has ever been used. The knee family alone is fourteen
-    # entries, and offering all of them before every session would bury the
-    # two or three that are actually in play.
-    ever = {
-        r[0] for r in db.query(SymptomLog.symptom_id)
-        .filter(SymptomLog.user_id == current_user.user_id).distinct().all()
-    }
-
-    items = []
-    for s in db.query(Symptom).filter(Symptom.user_id == current_user.user_id).all():
-        low = (s.symptom_name or "").lower()
-        if not any(k in low for k in keywords):
-            continue
-        # Session-limiting symptoms are few and change the shape of the day, so
-        # they are always offered. The rest appear once they have been used.
-        if not any(k in low for k in SESSION_LIMITS) and s.symptom_id not in ever:
-            continue
-        items.append({
-            "symptom_id": s.symptom_id,
-            "name": s.symptom_name,
-            # None means nothing logged recently, which is the default answer.
-            "logged": logged.get(s.symptom_id),
-            "limits_session": any(k in low for k in SESSION_LIMITS),
-        })
-    items.sort(key=lambda i: (not i["limits_session"], i["name"]))
-
-    # The body map replaces the list above: you tap where it hurts instead of
-    # finding the right words in a card. `items` stays in the response because
-    # the two deploy separately — GitHub Pages serves the new page the moment
-    # it is pushed, while the backend waits to be deployed by hand — and a new
-    # page talking to an older server must still have something to show. The
-    # page prefers `views` and falls back to `items` when they are absent.
-    pairs = [(s.symptom_id, s.symptom_name)
-             for s in db.query(Symptom)
-             .filter(Symptom.user_id == current_user.user_id).all()]
-    focus_keywords = program(focus).get("symptom_keywords") or []
-
-    def _with_logged(groups):
-        """Carry what is already logged onto each option, and the region.
-
-        A region shows the strongest thing logged under it, because that is
-        what the colour has to represent: a knee with mild stiffness and strong
-        posterior pain is not a mild knee.
-        """
-        for g in groups:
-            for o in g["options"]:
-                o["logged"] = logged.get(o["symptom_id"])
-                o["logged_id"] = logged_id.get(o["symptom_id"])
-            lit = [o for o in g["options"] if o["logged"]]
-            g["logged"] = max((o["logged"] for o in lit), default=None)
-            g["logged_labels"] = [o["label"] for o in lit]
-            g["limits_session"] = any(o["limits_session"] for o in g["options"])
-        return groups
-
-    return {
-        "items": items,
-        "window_hours": 18,
-        "views": {
-            view: _with_logged(regions_for(
-                pairs, view,
-                session_limit_keys=tuple(SESSION_LIMITS),
-                focus_keywords=focus_keywords))
-            for view in ("front", "back")
-        },
-        "chips": _with_logged(chips_for(
-            pairs,
-            session_limit_keys=tuple(SESSION_LIMITS),
-            focus_keywords=focus_keywords)),
-    }
 
 
 @router.get("/focus")
@@ -612,17 +500,12 @@ def todays_session(
     day: Optional[str] = Query(None, pattern="^[ABC]$"),
     tz_offset: int = Query(0),
     kind: Optional[str] = Query(None, pattern="^(strength|practice)$"),
-    mode: Optional[str] = Query(None, pattern="^(full|reduced|gentle)$"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """What to do next, and why.
-
-    Loads come from logged history through fixed rules rather than from a
-    model, so the knee back-off is a guarantee rather than a suggestion.
-    """
+    """What to do next, and why. Targets come from logged history by fixed rules."""
     return build_session(db, current_user.user_id, day=day,
-                         tz_offset=tz_offset, kind=kind, mode=mode)
+                         tz_offset=tz_offset, kind=kind)
 
 
 class AerobicLog(BaseModel):
@@ -727,10 +610,7 @@ def log_aerobic(
 
     Its own session rather than a set appended to the day's training, because
     it happened at another time and under its own effort. Typed as aerobic so
-    the phase rule does not count it as strength work and the morning-after
-    prompt does not attach itself to it — a score stored against a walk would
-    never count towards leaving a phase, and the person would answer it for
-    nothing.
+    the phase count does not see it as strength work.
     """
     today = aerobic_today(db, current_user.user_id, tz_offset)
     if today is None:

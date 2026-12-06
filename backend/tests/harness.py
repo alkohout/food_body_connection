@@ -21,19 +21,9 @@ from sqlalchemy.orm.attributes import set_committed_value  # noqa: E402
 
 from app.data.exercise_library import EFFORT, LIBRARY     # noqa: E402
 from app.models.table_class import (                      # noqa: E402
-    Base, Exercise, SetLog, Symptom, SymptomLog, TrainingProfile, User,
-    WorkoutSession)
+    Base, Exercise, SetLog, TrainingProfile, User, WorkoutSession)
 
 START = datetime(2026, 6, 1, 9, 0, tzinfo=timezone.utc)   # a Monday
-
-KNEE_SYMPTOMS = [
-    "Knee pain - left lateral", "Knee pain - left medial",
-    "Knee pain - left posterior", "Knee swelling - left",
-    "Knee giving way - left", "Headache", "Fatigue",
-    # The two that reshape a session without being about the knee at all.
-    "Nausea", "Neck pain",
-]
-
 
 class Clock(datetime):
     """Stands in for datetime so the weekday and the deload week are testable."""
@@ -70,7 +60,7 @@ def _mimic_postgres(session_factory):
 
 
 def fresh(focus="knee", kit=("band", "dumbbell", "tube"), spacing="daily",
-          history_days=30, broad_history=True, score=1):
+          history_days=30, broad_history=True):
     """A session bound to a new in-memory database, plus the ids you need."""
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
@@ -91,8 +81,6 @@ def fresh(focus="knee", kit=("band", "dumbbell", "tube"), spacing="daily",
             "available": list(kit), "bands": [7.5, 15.0, 30.0, 50.0],
             "strength_spacing": spacing,
             "plates": {"3.0": 8, "2.5": 4, "1.25": 4}})))
-    for name in KNEE_SYMPTOMS:
-        db.add(Symptom(user_id=user.user_id, symptom_name=name))
     db.flush()
 
     by_name = {e.exercise_name: e for e in
@@ -103,27 +91,16 @@ def fresh(focus="knee", kit=("band", "dumbbell", "tube"), spacing="daily",
         # finished_at, because these stand for sessions already done. Without
         # it every one of them looks like a session still in progress.
         s = WorkoutSession(user_id=user.user_id, date_time=START + timedelta(days=i),
-                           session_type="strength", next_day_knee=score,
+                           session_type="strength",
                            finished_at=START + timedelta(days=i, hours=1))
         db.add(s)
         db.flush()
         for name in logged:
             db.add(SetLog(user_id=user.user_id, session_id=s.session_id,
                           exercise_id=by_name[name].exercise_id, set_number=1,
-                          reps=10, hold_seconds=30, pain=1))
+                          reps=10, hold_seconds=30))
     db.flush()
-    return db, user.user_id, by_name, {
-        s.symptom_name: s.symptom_id for s in
-        db.query(Symptom).filter(Symptom.user_id == user.user_id).all()}
-
-
-def log_symptom(db, user_id, symptom_id, level, hours_ago=3):
-    db.query(SymptomLog).filter(SymptomLog.user_id == user_id).delete()
-    if symptom_id is not None:
-        db.add(SymptomLog(user_id=user_id, symptom_id=symptom_id,
-                          date_time=Clock._now - timedelta(hours=hours_ago),
-                          symptom_intensity=level))
-    db.flush()
+    return db, user.user_id, by_name
 
 
 def at(day_offset, hour=3):

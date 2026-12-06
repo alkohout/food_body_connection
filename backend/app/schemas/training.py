@@ -99,11 +99,6 @@ class SessionUpdate(BaseModel):
     overall_rpe: Optional[int] = Field(default=None, ge=1, le=10)
     notes: Optional[str] = None
     session_note: Optional[str] = Field(default=None, max_length=2000)
-    # Recorded the day after, which is the point of it. Named for the knee
-    # because that is what it used to ask about; it now asks how the whole body
-    # took the session, and renaming the column would break a client still
-    # sending the old name.
-    next_day_knee: Optional[int] = Field(default=None, ge=0, le=10)
 
 
 class SessionOut(BaseModel):
@@ -114,7 +109,6 @@ class SessionOut(BaseModel):
     overall_rpe: Optional[int]
     notes: Optional[str]
     session_note: Optional[str] = None
-    next_day_knee: Optional[int]
     sets: list[SetOut] = []
 
 

@@ -86,7 +86,6 @@ DEFAULTS = {
     "/training/focus": {"focus": "knee", "options": []},
     "/training/spacing": {"spacing": "daily"},
     "/training/equipment": {"unset": False, "items": []},
-    "/training/checkin": {"items": []},
     "/training/exercises/seed": {"added": 0},
     "/training/today": None,      # set per test
 }

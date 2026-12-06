@@ -22,14 +22,10 @@ def check(name, ok, detail=""):
 PLAN = {
     "day": "A", "kind": "strength", "kind_why": "Chosen explicitly.",
     "theme": "Squat, pull and core", "focus": "knee", "focus_label": "Knee",
-    "phase": {"phase": 2, "label": "Load", "sessions_done": 20, "to_advance": "1 more"},
-    "knee": {"action": "progress", "reason": "No lingering knee — progressing.",
-             "awaiting_next_day": None},
-    "blocks": [], "notes": [], "achievable_loads": [0, 2.5], "bands": [7.5],
-    "tai_chi_form_due": None, "available_equipment": ["band"], "limits": None,
-    "mode": "full", "suggested_mode": "full", "suggested_because": None,
-    "modes": [{"key": "full", "label": "Full session"}],
-    "soreness_word": "knee", "soreness_prompt": "How was the knee this morning?",
+    "phase": {"phase": 2, "label": "Load", "aim": "Add load.",
+              "sessions_done": 20, "to_advance": "1 more"},
+    "blocks": [], "notes": [], "achievable_loads": [2.5, 5.0], "bands": [7.5],
+    "tai_chi_form_due": None, "available_equipment": ["band"],
 }
 
 
@@ -54,23 +50,56 @@ def run(name, api, body):
             browser.close()
 
 
-def test_morning_score_is_asked_before_a_session():
-    """It was skipped on three of the four routes into a session."""
-    plan = dict(PLAN)
-    plan["knee"] = dict(PLAN["knee"], awaiting_next_day=489)
-    api = Api(**{"/training/today": plan})
+def test_start_begins_a_session_straight_away():
+    """There used to be a morning-score question in the way. Not any more."""
+    plan = dict(PLAN, blocks=[_blk("Goblet Squat", "strength")])
+    api = Api(**{"/training/today": plan,
+                 "/training/sessions": lambda req: (
+                     SESSION if req.method == "POST" else [])})
 
     def body(page, api, errors):
         page.click("text=Start session")
         page.wait_for_timeout(500)
-        asked = page.locator("text=Before you start").count() > 0
-        check("starting a session asks for the morning score", asked)
         started = [r for r in api.seen
                    if r["path"] == "/training/sessions" and r["method"] == "POST"]
-        check("and does not start one until it is answered", not started,
+        check("pressing Start creates the session", len(started) == 1,
               f"{len(started)} sessions created")
+        check("and goes straight to the first exercise",
+              page.locator("#tr-run-body h4", has_text="Goblet Squat").count() == 1)
+        check("no pain box in the runner", page.locator("#tr-run-pain").count() == 0)
         check("no uncaught error on the way", not errors, str(errors[:1]))
-    run("gate", api, body)
+    run("start", api, body)
+
+
+def test_skip_and_note_are_saved_on_finish():
+    """Skipping is how a bad day is handled now, with a note to say why."""
+    plan = dict(PLAN, blocks=[_blk("Goblet Squat", "strength"),
+                              _blk("Push Up", "strength")])
+    finished = []
+
+    def finish(req):
+        finished.append(req.post_data_json)
+        return dict(SESSION, finished_at="2026-11-10T07:00:00Z")
+    api = Api(**{"/training/today": plan,
+                 "/training/sessions": lambda req: (
+                     SESSION if req.method == "POST" else []),
+                 "/training/sessions/900/finish": finish})
+
+    def body(page, api, errors):
+        page.click("text=Start session")
+        page.wait_for_timeout(400)
+        page.click("text=Skip this one")
+        page.click("text=Skip this one")
+        page.fill("#tr-session-note", "Headache, skipped it all")
+        page.click("text=Finish and save")
+        page.wait_for_timeout(500)
+        got = finished[0] if finished else {}
+        check("the finish call carries the note",
+              got.get("session_note") == "Headache, skipped it all", str(got))
+        check("and the list of what was skipped",
+              "Goblet Squat" in (got.get("notes") or ""), str(got))
+        check("no uncaught error on the way", not errors, str(errors[:1]))
+    run("skip", api, body)
 
 
 def test_an_open_session_is_offered_back():
@@ -80,7 +109,7 @@ def test_an_open_session_is_offered_back():
         "/training/sessions/open": {"session": {
             "session_id": 490, "date_time": "2026-09-19T05:03:00+00:00",
             "session_type": "strength", "duration_min": None, "overall_rpe": None,
-            "notes": None, "next_day_knee": None,
+            "notes": None,
             "sets": [{"set_id": 1, "exercise_name": "Push Up", "reps": 8},
                      {"set_id": 2, "exercise_name": "Push Up", "reps": 8}]}},
     })
