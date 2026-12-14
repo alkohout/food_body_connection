@@ -497,6 +497,99 @@ FIELDS = ("exercise", "prescription", "scheme", "sets", "target_reps",
           "slot", "why", "notice")
 
 
+# ── The neck programme ───────────────────────────────────────────────────────
+
+def _switch_to_neck(db, uid, day):
+    profile = db.query(tp.TrainingProfile).filter_by(user_id=uid).first()
+    tp.record_programme_start(profile, "neck", when=at(day, hour=6))
+    profile.focus = "neck"
+    db.flush()
+
+
+def _session_with(db, uid, byn, day, names):
+    when = (START + timedelta(days=day)).replace(hour=8)
+    s = WorkoutSession(user_id=uid, date_time=when, session_type="strength",
+                       finished_at=when + timedelta(hours=1))
+    db.add(s)
+    db.flush()
+    for name in names:
+        db.add(SetLog(user_id=uid, session_id=s.session_id,
+                      exercise_id=byn[name].exercise_id, set_number=1,
+                      reps=10, hold_seconds=20))
+    db.flush()
+
+
+def test_neck_phases_count_from_its_start():
+    """Thirty sessions of knee work must not land a rehab in phase 3."""
+    db, uid, byn = fresh(history_days=30)
+    check("thirty knee sessions is phase 3 on the knee programme",
+          tp.current_phase(db, uid)["phase"] == 3)
+    _switch_to_neck(db, uid, 30)
+    check("switching to the neck programme starts at phase 1",
+          tp.current_phase(db, uid)["phase"] == 1)
+    for d in range(31, 37):
+        _session_with(db, uid, byn, d, ["Chin Tuck", "Wall Slide", "Heel Drops"])
+    check("six sessions after the switch is phase 2",
+          tp.current_phase(db, uid)["phase"] == 2)
+    db.close()
+
+
+def test_neck_restarts_the_upper_body_and_not_the_legs():
+    db, uid, byn = fresh(history_days=30)
+    _switch_to_neck(db, uid, 30)
+    for d in range(31, 37):
+        _session_with(db, uid, byn, d, ["Chin Tuck", "Wall Slide", "Heel Drops"])
+    at(37)
+    plan = {b["exercise"]: b for b in build(db, uid, day="A", kind="strength")["blocks"]}
+    row = plan.get("Tube Seated Row")
+    check("a row logged before the switch restarts at the bottom",
+          row is not None and row["target_reps"] == 10 and "Restarted" in row["why"],
+          str(row and (row["target_reps"], row["why"])))
+    squat = plan.get("Goblet Squat")
+    check("the legs keep their history",
+          squat is not None and "Restarted" not in squat["why"]
+          and "First time" not in squat["why"],
+          str(squat and squat["why"]))
+    db.close()
+
+
+def test_neck_stretches_are_in_every_session():
+    db, uid, byn = fresh(history_days=30)
+    _switch_to_neck(db, uid, 30)
+    missing = []
+    for day, kind in itertools.product(("A", "B", "C"), ("strength", "practice")):
+        at(31)
+        names = {b["exercise"] for b in build(db, uid, day=day, kind=kind)["blocks"]}
+        for want in P.NECK_STRETCHES:
+            if want not in names:
+                missing.append(f"{day}/{kind}: {want}")
+    check("the neck stretches are pinned into every routine", not missing,
+          str(missing[:3]))
+    db.close()
+
+
+def test_neck_sessions_hold_their_invariants():
+    bad = []
+    for kit in (("band", "dumbbell", "tube"), ()):
+        db, uid, byn = fresh(kit=kit, history_days=30)
+        _switch_to_neck(db, uid, 30)
+        for extra in (0, 6, 14):
+            for d in range(extra):
+                _session_with(db, uid, byn, 31 + d,
+                              ["Chin Tuck", "Wall Slide", "Heel Drops"])
+            at(31 + extra)
+            for day in ("A", "B", "C"):
+                r = build(db, uid, day=day, kind="strength")
+                ids = [b["exercise_id"] for b in r["blocks"]]
+                if len(ids) != len(set(ids)):
+                    bad.append(f"{kit}/{extra}/{day} duplicate")
+                if not any(b["group"] == "strength" for b in r["blocks"]):
+                    bad.append(f"{kit}/{extra}/{day} no strength work")
+        db.close()
+    check("neck sessions build without duplicates in every phase", not bad,
+          str(bad[:3]))
+
+
 def _snapshot():
     out = {}
     db, uid, byn = fresh()

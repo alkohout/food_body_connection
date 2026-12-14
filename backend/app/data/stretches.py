@@ -86,6 +86,14 @@ BEFORE = [
             0, False, True, False,
             "On hands and knees, arch and round the spine slowly, 8-10 times, "
             "breathing with it.", None),
+    Stretch("Thoracic Extension Over a Chair", "before", ("upper",),
+            0, False, False, False,
+            "Sit on a chair whose back reaches your shoulder blades. Hands "
+            "behind the head supporting it, elbows forward. Lean back over the "
+            "top of the chair, letting the upper back bend rather than the "
+            "lower back, then come back up. 8-10 slow reps. A stiff upper back "
+            "is what pushes the head forward, and no amount of neck work fixes "
+            "that on its own.", None),
 ]
 
 
@@ -143,6 +151,21 @@ AFTER = [
             35, True, False, False,
             "Forearm on the frame, elbow at shoulder height, turn away from "
             "the arm. Stand tall rather than leaning through it.", None),
+    Stretch("Upper Trapezius Stretch", "after", ("upper",),
+            30, True, False, False,
+            "Sitting tall, hold the edge of the chair with one hand so that "
+            "shoulder stays down. Tip the ear towards the other shoulder until "
+            "the side of the neck pulls gently. The other hand may rest on "
+            "the head for its weight only. Do not pull. Breathe out and let it "
+            "settle. Stop if it sends anything down the arm.", None),
+    Stretch("Levator Scapulae Stretch", "after", ("upper",),
+            30, True, False, False,
+            "Sitting tall, hold the chair with one hand. Turn the head 45 "
+            "degrees away from that side and look down towards the opposite "
+            "pocket until the back corner of the neck pulls. This is the "
+            "muscle that runs from the neck to the top corner of the shoulder "
+            "blade, where desk stiffness usually sits. Gentle, and no pulling "
+            "with the hand.", None),
     Stretch("Child's Pose with Side Reach", "after", ("upper", "core"),
             35, True, True, False,
             "Sit back onto the heels, arms long, then walk both hands round to "
@@ -316,7 +339,7 @@ def _step(s, why=None):
 
 
 def routine_for(slot, by_target, *, kicks=False, allow_floor=True,
-                sore_knee=False, rotation=0):
+                sore_knee=False, rotation=0, pin=(), pin_why=None):
     """The named stretches for one practice slot on one day.
 
     `by_target` maps an exercise target to the exercises prescribed today that
@@ -328,6 +351,13 @@ def routine_for(slot, by_target, *, kicks=False, allow_floor=True,
     than to session length, so for someone chasing kick height a little every
     day beats a long session twice a week — and for someone who is not, the
     ladder is a distraction that lengthens every session.
+
+    `pin` does the same for stretches a programme wants every time, such as
+    the neck stretches in a neck and shoulder programme. Ranked on target
+    matches alone they lose to the hip stretches, which match two or three of
+    a mixed day's targets where a neck stretch matches one. They sort in
+    straight after any kick prep and take ordinary slots, so the routine does
+    not grow.
     """
     day_targets = set(by_target)
     if slot == "before":
@@ -338,21 +368,25 @@ def routine_for(slot, by_target, *, kicks=False, allow_floor=True,
         # lone "core" target was enough to switch the filter on and drop the
         # leg swings. The warm-up for the kicks went missing on the day that
         # was almost entirely kicks.
+        kick_prep = KICK_PREP if kicks else ()
         chosen = _eligible(BEFORE, day_targets, allow_floor, sore_knee,
-                           pin=KICK_PREP if kicks else ())
-        if kicks:
-            chosen.sort(key=lambda pair: pair[0].name not in KICK_PREP)
+                           pin=kick_prep + tuple(pin))
+        chosen.sort(key=lambda pair: (pair[0].name not in kick_prep,
+                                      pair[0].name not in pin))
         # One extra slot, not one per pinned stretch. The prep sorts to the
         # front and so already fits; widening this only adds a stretch to every
         # kicking day, and the volume is not free.
         limit = BEFORE_LIMIT + (1 if kicks else 0)
         return [_step(s, ("Loosens the hips for the kicking that follows."
                           if kicks and s.name in KICK_PREP
+                          else pin_why if s.name in pin and pin_why
                           else _why(hit, by_target, slot)))
                 for s, hit in chosen[:limit]]
 
-    chosen = _eligible(AFTER, day_targets, allow_floor, sore_knee)
-    steps = [_step(s, _why(hit, by_target, slot))
+    chosen = _eligible(AFTER, day_targets, allow_floor, sore_knee, pin=tuple(pin))
+    chosen.sort(key=lambda pair: pair[0].name not in pin)
+    steps = [_step(s, (pin_why if s.name in pin and pin_why
+                       else _why(hit, by_target, slot)))
              for s, hit in chosen[:AFTER_LIMIT]]
     if not kicks:
         return steps

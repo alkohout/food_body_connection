@@ -5,9 +5,10 @@ managing load and knows nothing about anybody's
 goals. What differs between people is which exercises, in what order, and
 what the baseline tests are. That lives here.
 
-Two programmes for now. "general" is the default and suits someone who wants
-to keep or build overall strength. "knee" front-loads knee tolerance work and
-is for someone whose knees are the limiting factor.
+Three programmes for now. "general" is the default and suits someone who
+wants to keep or build overall strength. "knee" front-loads knee tolerance
+work and is for someone whose knees are the limiting factor. "neck" is a
+gentle rehab for desk-posture neck and shoulder pain.
 
 Adding a third means adding an entry to PROGRAMS; the engine needs no changes.
 """
@@ -276,6 +277,183 @@ KNEE_ASSESSMENT = [
 
 
 # ──────────────────────────────────────────────────────────────────────────
+# Neck and shoulders
+# ──────────────────────────────────────────────────────────────────────────
+#
+# For desk posture that has flared up: head forward, shoulders rounded, stiff
+# and sore across the neck and the tops of the shoulders. The usual picture
+# behind that is two groups gone quiet and two doing too much. The deep neck
+# flexors, at the front of the neck, are meant to hold the head over the
+# shoulders. The muscles between and below the shoulder blades (lower and
+# middle trapezius, serratus) are meant to hold the blades flat and back. When
+# they are quiet, the upper trapezius, the levator scapulae and the chest take
+# over. So the order here is to wake the quiet ones with light work first, and
+# bring back the heavier upper-body work only on top of that.
+#
+# The same shape as the knee programme. The injured area gets the first
+# exercises of each day, and the rest of the body carries on so that the
+# tramping and bone work are not lost while the neck settles.
+#
+# What is out, and why:
+#   * Overhead pressing and the farmer's carry. Both load the upper trapezius
+#     hard, and that is the muscle that is already overworking. They come back
+#     when you switch back to the knee programme.
+#   * Dumbbell work for the legs in phase 1. Holding dumbbells loads the
+#     shoulders too. Phase 1 legs are bodyweight or banded, and the dumbbells
+#     return in phase 2. Both step-downs stay in from the start: downhill
+#     control is what a tramp asks most of the knees, and it needs nothing in
+#     the hands.
+#   * Push ups and the dumbbell row until phase 3. Pushing starts at the wall.
+#
+# The upper-body exercises restart from the bottom of their range when the
+# programme starts (see "restart_targets"). The engine would otherwise pick
+# them up at the level last logged, and that level is the one that caused the
+# flare. Leg exercises keep their history.
+#
+# Phases count from the day the programme was chosen ("phases_from_start"),
+# not from every session ever done. Otherwise someone with months of history
+# would start this programme in phase 3.
+
+NECK_PHASES = {
+    1: {
+        "label": "Settle",
+        "aim": "Wake up the deep neck muscles and the ones between the "
+               "shoulder blades with light, slow work, and take the heavy "
+               "pushing and pulling away while the neck calms down. Legs "
+               "carry on without dumbbells.",
+        "themes": {"A": "Neck, serratus and legs",
+                   "B": "Neck, rotator cuff and step-downs",
+                   "C": "Neck holds, shoulder blades and legs"},
+        "days": {
+            "A": [
+                Block("Supine Chin Nod", "iso", 3, 10, 30),
+                Block("Wall Push Up Plus", "reps", 3, 8, 15),
+                Block("Prone T Raise", "reps", 3, 8, 15),
+                Block("Spanish Squat", "iso", 3, 30, 45),
+                Block("Anterior Step Down", "reps", 3, 8, 12),
+                Block("Single Leg Glute Bridge", "reps", 3, 10, 15),
+            ],
+            "B": [
+                Block("Chin Tuck", "reps", 3, 8, 15),
+                Block("Side Lying External Rotation", "reps", 3, 10, 20),
+                Block("Wall Slide", "reps", 3, 8, 15),
+                Block("Lateral Step Down", "reps", 3, 5, 10),
+                Block("Heel Drops", "reps", 3, 12, 20),
+                Block("Bird Dog", "reps", 3, 8, 12),
+            ],
+            "C": [
+                Block("Neck Isometric Holds", "iso", 2, 5, 15),
+                Block("Band Pull Apart", "reps", 3, 10, 20),
+                Block("Dead Bug", "reps", 3, 8, 15),
+                Block("Wall Sit", "iso", 3, 30, 45),
+                Block("Standing Hip Abduction", "reps", 3, 12, 15),
+                Block("Standing Calf Raise", "reps", 3, 12, 20),
+            ],
+        },
+    },
+    2: {
+        "label": "Rebuild",
+        "aim": "Build endurance in the neck, and bring the rows and face pulls "
+               "back light, from the bottom of the range rather than where "
+               "you left them. The dumbbells return for the legs.",
+        "themes": {"A": "Neck endurance, row and squat",
+                   "B": "Neck, upper back and hinge",
+                   "C": "Neck holds, face pull and step-downs"},
+        "days": {
+            "A": [
+                Block("Chin Tuck Head Lift", "iso", 3, 5, 20),
+                Block("Tube Seated Row", "reps", 3, 10, 20),
+                Block("Incline Push Up", "reps", 3, 8, 15),
+                Block("Goblet Squat", "load", 3, 8, 12),
+                Block("Spanish Squat", "iso", 2, 30, 45),
+                Block("Dead Bug", "reps", 3, 8, 15),
+            ],
+            "B": [
+                Block("Chin Tuck", "reps", 3, 10, 15),
+                Block("Prone Y Raise", "reps", 3, 8, 15),
+                Block("Side Lying External Rotation", "reps", 3, 12, 20),
+                Block("Romanian Deadlift", "load", 3, 8, 12),
+                Block("Single Leg Glute Bridge", "reps", 3, 10, 15),
+                Block("Heel Drops", "reps", 3, 12, 20),
+            ],
+            "C": [
+                Block("Neck Isometric Holds", "iso", 2, 10, 20),
+                Block("Tube Face Pull", "reps", 3, 12, 20),
+                Block("Wall Slide", "reps", 3, 10, 15),
+                Block("Lateral Step Down", "reps", 3, 8, 12),
+                Block("Step Up", "load", 3, 6, 10),
+                Block("Side Plank", "iso", 3, 20, 40),
+            ],
+        },
+    },
+    3: {
+        "label": "Return",
+        "aim": "Back towards a full programme. Push ups, the dumbbell row and "
+               "the pulldown return, all restarted light, and the neck and "
+               "shoulder-blade work stays in as the base.",
+        "themes": {"A": "Neck, push, row and squat",
+                   "B": "Upper back, row and hinge",
+                   "C": "Neck holds, pulldown and step-downs"},
+        "days": {
+            "A": [
+                Block("Chin Tuck Head Lift", "iso", 3, 10, 30),
+                Block("Push Up", "reps", 3, 5, 12),
+                Block("Tube Seated Row", "reps", 3, 12, 20),
+                Block("Goblet Squat", "load", 4, 6, 10),
+                Block("Split Squat", "load", 3, 8, 12),
+                Block("Dead Bug", "reps", 3, 10, 20),
+            ],
+            "B": [
+                Block("Prone Y Raise", "reps", 3, 10, 15),
+                Block("Dumbbell Row", "load", 3, 8, 12),
+                Block("Side Lying External Rotation", "reps", 3, 12, 20),
+                Block("Romanian Deadlift", "load", 4, 6, 10),
+                Block("Single Leg Glute Bridge", "reps", 3, 12, 20),
+                Block("Standing Calf Raise", "reps", 3, 12, 20),
+            ],
+            "C": [
+                Block("Neck Isometric Holds", "iso", 2, 15, 30),
+                Block("Tube Lat Pulldown", "reps", 3, 10, 20),
+                Block("Tube Face Pull", "reps", 3, 12, 20),
+                Block("Lateral Step Down", "reps", 3, 8, 12),
+                Block("Anterior Step Down", "reps", 3, 8, 12),
+                Block("Side Plank", "iso", 3, 30, 45),
+            ],
+        },
+    },
+}
+
+# Practice days get the two things that answer to frequency more than to
+# effort: the chin tuck, which is also the one to do at the desk, and the
+# wall slide.
+NECK_MAINTENANCE = [
+    Block("Chin Tuck", "reps", 2, 8, 15),
+    Block("Wall Slide", "reps", 2, 8, 15),
+]
+
+# Gentle throughout. A max test is exactly the wrong thing for an irritated
+# neck, so each one stops at the first sign of the wrong muscles taking over.
+NECK_ASSESSMENT = [
+    ("Supine Chin Nod", "Hold the nod until the cords at the sides of the "
+                        "throat start to stand out. Stop at 30s.",
+     "Sets the starting hold for the deep neck muscles."),
+    ("Prone T Raise", "Slow reps, stopping as soon as the tops of the "
+                      "shoulders tighten. Stop at 15.",
+     "Baseline for the middle of the upper back."),
+    ("Wall Slide", "Slow reps, stopping when the shoulders start to hike "
+                   "towards the ears. Stop at 15.",
+     "Baseline for shoulder-blade control overhead."),
+    ("Side Lying External Rotation", "No weight, per side. Stop at 20.",
+     "Baseline for the rotator cuff."),
+]
+
+# Pinned into every routine (see stretches.routine_for). One before, to free
+# the upper back; three after, for the muscles that take over.
+NECK_STRETCHES = ("Thoracic Extension Over a Chair", "Upper Trapezius Stretch",
+                  "Levator Scapulae Stretch", "Doorway Chest Stretch")
+
+
+# ──────────────────────────────────────────────────────────────────────────
 
 PROGRAMS = {
     "general": {
@@ -296,6 +474,21 @@ PROGRAMS = {
         "phases": KNEE_PHASES,
         "maintenance": KNEE_MAINTENANCE,
         "assessment": KNEE_ASSESSMENT,
+    },
+    "neck": {
+        "label": "Neck and shoulders",
+        "blurb": "Gentle rehab for desk posture: deep neck and shoulder-blade "
+                 "work first, upper-body loads restarted light, legs carrying "
+                 "on. Phases count from the day you choose it.",
+        # Unlocked per account, like the knee programme.
+        "private": True,
+        "phases": NECK_PHASES,
+        "maintenance": NECK_MAINTENANCE,
+        "assessment": NECK_ASSESSMENT,
+        "phases_from_start": True,
+        "restart_targets": {"upper"},
+        "stretch_pins": NECK_STRETCHES,
+        "stretch_pin_why": "In every session for the neck and shoulders.",
     },
 }
 
@@ -353,6 +546,10 @@ PRACTICE = {
     },
     "knee": {
         "before": [],
+        "after": [Block("Stretches", "check", 1, 0, 0)],
+    },
+    "neck": {
+        "before": [Block("Mobility Warm-Up", "check", 1, 0, 0)],
         "after": [Block("Stretches", "check", 1, 0, 0)],
     },
 }

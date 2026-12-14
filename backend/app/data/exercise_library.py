@@ -286,6 +286,66 @@ LIBRARY = [
      "see a pelvic health physiotherapist rather than simply doing more.",
      None),
 
+    # ── Neck and shoulder blades. For the desk posture — head forward,
+    # shoulders rounded — where the deep muscles at the front of the neck and
+    # the ones between and below the shoulder blades have gone quiet, and the
+    # upper traps and the chest have taken over. This work is about endurance
+    # and control, not strength: light, slow and precise. Every one of them
+    # should feel like nearly nothing is happening. If the neck or the tops of
+    # the shoulders are doing the work, it is too hard — make it smaller.
+    ("Supine Chin Nod", "strength", "upper", "bodyweight", False, True,
+     "On your back, knees bent, head resting on a thin folded towel. Make a "
+     "small slow nod, as if saying yes, so the back of the neck lengthens "
+     "along the towel. The head stays down and does not lift. Hold the nod "
+     "breathing normally. The front of the neck should feel faintly busy, "
+     "not tight; if the big cords at the sides of the throat stand out, nod "
+     "less. A working ache is fine. Stop if anything is sharp, or if you feel "
+     "tingling, numbness or pain down an arm.", None),
+    ("Chin Tuck Head Lift", "strength", "upper", "bodyweight", False, True,
+     "The same nod, then lift the head about a centimetre off the towel and "
+     "hold, keeping the nod. The chin must not poke up towards the ceiling. "
+     "The moment it does, the set is over. This is the endurance test for "
+     "the deep neck flexors, and the seconds come slowly.", None),
+    ("Chin Tuck", "strength", "upper", "bodyweight", False, False,
+     "Sitting or standing tall. Glide the head straight back, keeping the "
+     "eyes level. Do not tip the chin down. Hold for five seconds, then let "
+     "it come forward again. That is one rep. Small is right: it is a "
+     "centimetre or two, not a double chin forced as far as it goes. Worth "
+     "doing at the desk too, any time you notice your head has drifted.",
+     None),
+    ("Neck Isometric Holds", "strength", "upper", "bodyweight", False, True,
+     "Sitting tall, chin gently tucked. Put a hand on your forehead and push "
+     "into it at about a fifth of your strength, letting nothing move. Hold "
+     "for the count. Then the back of the head, then each side. One set is "
+     "one hold in each of the four directions. Gentle is the point: this "
+     "teaches the neck to hold still under a load. Breathe throughout.", None),
+    ("Wall Push Up Plus", "strength", "upper", "bodyweight", False, False,
+     "Hands on a wall at shoulder height, body in a line. Do a push up, and "
+     "at the top keep the arms straight and push the wall a little further "
+     "away, so the shoulder blades slide round the ribs. That extra push is "
+     "the exercise. It works the serratus, which holds the shoulder blades "
+     "flat and is usually weak in rounded shoulders. Shoulders stay down away "
+     "from the ears.", None),
+    ("Prone T Raise", "strength", "upper", "bodyweight", False, False,
+     "Face down, forehead on a folded towel so the neck stays long. Arms out "
+     "to the sides, thumbs up. Draw the shoulder blades back and down, then "
+     "lift the arms a few centimetres and lower slowly. The head stays on "
+     "the towel. If the tops of the shoulders tighten, lift lower. Easier "
+     "than the Y raise, which comes later.", None),
+    ("Wall Slide", "strength", "upper", "bodyweight", False, False,
+     "Face the wall, forearms on it, little fingers towards the wall and "
+     "elbows at shoulder height. Slide the forearms up the wall as far as "
+     "they go without the shoulders hiking towards your ears, then slowly "
+     "back down. Keep a gentle forward lean into the wall. The slide is only "
+     "as long as you can keep the shoulders down.", None),
+    ("Side Lying External Rotation", "strength", "upper", "bodyweight", True, False,
+     "Lie on your side with a small rolled towel between the top elbow and "
+     "your ribs, elbow bent to 90 degrees and forearm across the stomach. "
+     "Rotate the forearm up towards the ceiling, keeping the elbow on the "
+     "towel, then lower slowly. No weight to begin with. Later a very light "
+     "one, never more than about a kilogram or two. The rotator cuff is small "
+     "and tires quickly, and heavier just recruits the wrong muscles.", None),
+
     ("Stretches", "mobility", "whole", "none", False, False, None, None),
     # A second mobility slot so a warm-up and a wind-down can both exist. One
     # exercise cannot fill both: a practice item is matched by exercise, and
@@ -389,6 +449,14 @@ EFFORT.update({
     "Farmer's Carry": (3, False),
     "Hamstring Isometric": (1, False),
     "Pelvic Floor Training": (1, False),
+    "Supine Chin Nod": (1, True),
+    "Chin Tuck Head Lift": (1, True),
+    "Chin Tuck": (1, False),
+    "Neck Isometric Holds": (1, False),
+    "Wall Push Up Plus": (1, False),
+    "Prone T Raise": (1, True),
+    "Wall Slide": (1, False),
+    "Side Lying External Rotation": (1, True),
 })
 
 # The migration's keys were lowercase and the library's names are not, so the

@@ -19,7 +19,7 @@ from app.analysis.training_program import (
     AEROBIC_SESSION, ALWAYS_AVAILABLE, ASSESSMENT_SESSION, aerobic_today,
     available_equipment,
     build_session, program, upcoming,
-    strength_spacing, user_focus, visible_programs,
+    record_programme_start, strength_spacing, user_focus, visible_programs,
 )
 from app.data.programs import DEFAULT_FOCUS, PROGRAMS
 from app.data.exercise_library import EFFORT, LIBRARY
@@ -328,6 +328,8 @@ def set_focus(
     if p is None:
         p = TrainingProfile(user_id=current_user.user_id)
         db.add(p)
+    if p.focus != focus:
+        record_programme_start(p, focus)
     p.focus = focus
     db.commit()
     return {"focus": focus, "label": PROGRAMS[focus]["label"]}

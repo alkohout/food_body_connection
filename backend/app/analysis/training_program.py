@@ -132,6 +132,31 @@ def program(focus: str) -> dict:
     return PROGRAMS.get(focus, PROGRAMS[DEFAULT_FOCUS])
 
 
+def programme_start(profile, focus):
+    """When this programme was last chosen, or None if that was never recorded.
+
+    Only programmes marked "phases_from_start" or "restart_targets" use it. A
+    rehab programme has to start at its own beginning, not at wherever months
+    of other training have got to.
+    """
+    started = _equipment(profile).get("started")
+    if not isinstance(started, dict) or not started.get(focus):
+        return None
+    try:
+        return _naive(datetime.fromisoformat(str(started[focus])))
+    except ValueError:
+        return None
+
+
+def record_programme_start(profile, focus, when=None):
+    """Note on the profile that `focus` starts now. Caller commits."""
+    data = _equipment(profile)
+    started = data.get("started") if isinstance(data.get("started"), dict) else {}
+    started[focus] = (when or datetime.utcnow()).replace(microsecond=0).isoformat()
+    data["started"] = started
+    profile.equipment_json = json.dumps(data)
+
+
 def due_of_pair(db, user_id, first_id, second_id):
     """Of two exercises done in turn, whichever was not done last."""
     rows = (
@@ -303,17 +328,28 @@ REGRESSIONS = {
 # ── History ──────────────────────────────────────────────────────────────────
 
 class History:
-    """Every logged set for one person, read once and grouped by exercise."""
+    """Every logged set for one person, read once and grouped by exercise.
 
-    def __init__(self, db, user_id):
+    `forget_before` and `forget_ids` leave out what those exercises logged
+    before a date, so they restart from the bottom of their range. A rehab
+    programme uses this so the injured area does not pick up at the level that
+    hurt it. `restarted` names the exercises that had something left out.
+    """
+
+    def __init__(self, db, user_id, forget_before=None, forget_ids=()):
         rows = (
             db.query(SetLog, WorkoutSession)
             .join(WorkoutSession, SetLog.session_id == WorkoutSession.session_id)
             .filter(SetLog.user_id == user_id).all()
         )
         self.by_exercise, self.by_session = {}, {}
+        self.restarted = set()
         for st, s in rows:
             if not s.date_time:
+                continue
+            if (forget_before is not None and st.exercise_id in forget_ids
+                    and _naive(s.date_time) < forget_before):
+                self.restarted.add(st.exercise_id)
                 continue
             self.by_exercise.setdefault(st.exercise_id, []).append((st, s))
             self.by_session.setdefault(st.session_id, []).append(st)
@@ -486,7 +522,10 @@ def _prescribe(block, ex, hist, loads, bands, fixed_dose=False):
             target = block.low
             if block.scheme == "load":
                 weight = loads[0] if loads else None
-            why = "First time — start at the bottom of the range."
+            why = ("Restarted with this programme — from the bottom of the "
+                   "range, not where you left it."
+                   if ex.exercise_id in hist.restarted
+                   else "First time — start at the bottom of the range.")
 
         elif last["assessment"]:
             if block.scheme == "load":
@@ -606,7 +645,13 @@ def _substantial(sets, names_by_id, strength_names) -> bool:
 def current_phase(db, user_id, focus=None, hist=None) -> dict:
     """Which phase, by the number of strength sessions done."""
     hist = hist or History(db, user_id)
-    phases = program(focus or user_focus(db, user_id))["phases"]
+    focus = focus or user_focus(db, user_id)
+    prog = program(focus)
+    phases = prog["phases"]
+    since = None
+    if prog.get("phases_from_start"):
+        since = programme_start(db.query(TrainingProfile).filter(
+            TrainingProfile.user_id == user_id).first(), focus)
     strength_names = {
         b.name.strip().lower()
         for prog in PROGRAMS.values()
@@ -620,7 +665,8 @@ def current_phase(db, user_id, focus=None, hist=None) -> dict:
         1 for s in db.query(WorkoutSession).filter(
             WorkoutSession.user_id == user_id,
             WorkoutSession.session_type == "strength").all()
-        if _substantial(hist.sets_of(s), names_by_id, strength_names)
+        if (since is None or (s.date_time and _naive(s.date_time) >= since))
+        and _substantial(hist.sets_of(s), names_by_id, strength_names)
     )
     phase = 3 if done >= PHASE_3_AT else 2 if done >= PHASE_2_AT else 1
     if phase == 3:
@@ -668,7 +714,8 @@ def choose_kind(db, user_id, tz_offset) -> dict:
 
 # ── Stretches ────────────────────────────────────────────────────────────────
 
-def _expand_mobility(db, user_id, blocks, templates, by_id, by_name):
+def _expand_mobility(db, user_id, blocks, templates, by_id, by_name,
+                     pin=(), pin_why=None):
     """Turn each "Stretches" placeholder into the stretches it stands for."""
     by_target = {}
     for item in blocks:
@@ -692,7 +739,8 @@ def _expand_mobility(db, user_id, blocks, templates, by_id, by_name):
             expanded.append(item)
             continue
         slot = item.get("slot") or "after"
-        routine = routine_for(slot, by_target, kicks=kicks, rotation=rotation)
+        routine = routine_for(slot, by_target, kicks=kicks, rotation=rotation,
+                              pin=pin, pin_why=pin_why)
 
         steps = []
         for s in routine:
@@ -824,16 +872,11 @@ def build_session(db, user_id, day=None, tz_offset=0, kind=None) -> dict:
     """The whole prescription for the next session."""
     focus = user_focus(db, user_id)
     prog = program(focus)
-    hist = History(db, user_id)
-    phase = current_phase(db, user_id, focus, hist)
     profile = db.query(TrainingProfile).filter(
         TrainingProfile.user_id == user_id).first()
     loads = achievable_loads(profile)
     bands = achievable_bands(profile)
     available = available_equipment(profile)
-
-    if day not in DAY_ORDER:
-        day = DAY_ORDER[phase["sessions_done"] % len(DAY_ORDER)]
 
     by_name = {
         e.exercise_name.strip().lower(): e
@@ -841,6 +884,15 @@ def build_session(db, user_id, day=None, tz_offset=0, kind=None) -> dict:
             Exercise.user_id == user_id, Exercise.is_archived.is_(False)).all()
     }
     by_id = {e.exercise_id: e for e in by_name.values()}
+
+    restart = prog.get("restart_targets") or set()
+    start = programme_start(profile, focus) if restart else None
+    hist = History(db, user_id, forget_before=start,
+                   forget_ids={i for i, e in by_id.items() if e.target in restart})
+    phase = current_phase(db, user_id, focus, hist)
+
+    if day not in DAY_ORDER:
+        day = DAY_ORDER[phase["sessions_done"] % len(DAY_ORDER)]
 
     decision = ({"kind": kind, "why": "Chosen by you."}
                 if kind in ("strength", "practice")
@@ -865,7 +917,9 @@ def build_session(db, user_id, day=None, tz_offset=0, kind=None) -> dict:
 
     blocks, missing, dropped = _prescribe_blocks(
         hist, templates, by_name, by_id, loads, bands, available)
-    blocks = _expand_mobility(db, user_id, blocks, templates, by_id, by_name)
+    blocks = _expand_mobility(db, user_id, blocks, templates, by_id, by_name,
+                              pin=prog.get("stretch_pins", ()),
+                              pin_why=prog.get("stretch_pin_why"))
 
     return {
         "day": day,
