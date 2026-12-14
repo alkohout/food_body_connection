@@ -480,8 +480,9 @@ PROGRAMS = {
         "blurb": "Gentle rehab for desk posture: deep neck and shoulder-blade "
                  "work first, upper-body loads restarted light, legs carrying "
                  "on. Phases count from the day you choose it.",
-        # Unlocked per account, like the knee programme.
-        "private": True,
+        # Not private, unlike the knee programme: nothing in it is anyone's
+        # personal practice, so it is offered in Setup to every account.
+        # Choosing it changes no one's training but the chooser's.
         "phases": NECK_PHASES,
         "maintenance": NECK_MAINTENANCE,
         "assessment": NECK_ASSESSMENT,
