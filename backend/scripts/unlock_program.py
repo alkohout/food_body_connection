@@ -11,7 +11,7 @@ their range, so start it on the day you actually begin.
 Safe to re-run. Unlocking twice changes nothing. --select on the programme
 already selected leaves its start date alone.
 
-    ./.venv/bin/python scripts/unlock_program.py <user_id> neck [--select]
+    ./.venv/bin/python scripts/unlock_program.py <email or user_id> neck [--select]
 """
 import json
 import os
@@ -33,16 +33,24 @@ def main(argv) -> int:
     if len(args) != 2:
         print(__doc__)
         return 2
-    user_id, focus = int(args[0]), args[1]
+    who, focus = args[0].strip(), args[1]
     if focus not in PROGRAMS:
         print(f"Unknown programme {focus!r}. Known: {', '.join(PROGRAMS)}")
         return 2
 
     db = SessionLocal()
     try:
-        if db.query(User).filter(User.user_id == user_id).first() is None:
-            print(f"No user {user_id}.")
+        if "@" in who:
+            user = next((u for u in db.query(User).all()
+                         if (u.email or "").strip().lower() == who.lower()), None)
+        elif who.isdigit():
+            user = db.query(User).filter(User.user_id == int(who)).first()
+        else:
+            user = None
+        if user is None:
+            print(f"No account for {who!r}.")
             return 1
+        user_id = user.user_id
         p = db.query(TrainingProfile).filter(
             TrainingProfile.user_id == user_id).first()
         if p is None:
