@@ -568,6 +568,15 @@ def test_neck_stretches_are_in_every_session():
     db.close()
 
 
+def test_every_neck_day_has_core_work():
+    """It shipped with a day A that had none."""
+    core = {r[0].lower() for r in LIBRARY if r[2] == "core"}
+    bare = [f"p{ph}{day}" for ph, spec in P.NECK_PHASES.items()
+            for day, blocks in spec["days"].items()
+            if not any(b.name.lower() in core for b in blocks)]
+    check("every neck day trains the core", not bare, str(bare))
+
+
 def test_neck_sessions_hold_their_invariants():
     bad = []
     for kit in (("band", "dumbbell", "tube"), ()):

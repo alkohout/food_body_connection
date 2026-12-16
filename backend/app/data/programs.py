@@ -304,6 +304,11 @@ KNEE_ASSESSMENT = [
 #     control is what a tramp asks most of the knees, and it needs nothing in
 #     the hands.
 #   * Push ups and the dumbbell row until phase 3. Pushing starts at the wall.
+#   * Sit ups and the front plank. A sit up pulls the head forward, which is
+#     the posture being undone, and a plank holds the head up against gravity
+#     with the shoulders carrying the body. Core work is still in every day,
+#     as the dead bug, the bird dog or (from phase 2) the side plank: all done
+#     with the head supported or in line.
 #
 # The upper-body exercises restart from the bottom of their range when the
 # programme starts (see "restart_targets"). The engine would otherwise pick
@@ -332,6 +337,7 @@ NECK_PHASES = {
                 Block("Spanish Squat", "iso", 3, 30, 45),
                 Block("Anterior Step Down", "reps", 3, 8, 12),
                 Block("Single Leg Glute Bridge", "reps", 3, 10, 15),
+                Block("Dead Bug", "reps", 3, 8, 15),
             ],
             "B": [
                 Block("Chin Tuck", "reps", 3, 8, 15),
@@ -375,6 +381,7 @@ NECK_PHASES = {
                 Block("Romanian Deadlift", "load", 3, 8, 12),
                 Block("Single Leg Glute Bridge", "reps", 3, 10, 15),
                 Block("Heel Drops", "reps", 3, 12, 20),
+                Block("Bird Dog", "reps", 3, 8, 12),
             ],
             "C": [
                 Block("Neck Isometric Holds", "iso", 2, 10, 20),
@@ -410,6 +417,7 @@ NECK_PHASES = {
                 Block("Romanian Deadlift", "load", 4, 6, 10),
                 Block("Single Leg Glute Bridge", "reps", 3, 12, 20),
                 Block("Standing Calf Raise", "reps", 3, 12, 20),
+                Block("Bird Dog", "reps", 3, 10, 15),
             ],
             "C": [
                 Block("Neck Isometric Holds", "iso", 2, 15, 30),
