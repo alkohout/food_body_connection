@@ -1618,6 +1618,12 @@ function setSummaryState(message) {
   if (summaryDiv) summaryDiv.innerText = message;
 }
 
+// Averages always show two decimals, so a small move is visible. JSON drops
+// trailing zeros (8.10 arrives as 8.1), so the server's rounding is not enough.
+function twoDp(value) {
+  return Number(value || 0).toFixed(2);
+}
+
 function renderAnalysisStats(stats) {
   // Keys from the API, not labels: the backend still calls these allergens
   // and renaming them here silently broke the lookup. The visible wording
@@ -1639,12 +1645,12 @@ function renderAnalysisStats(stats) {
 
   const avgAllergensPerDayEl = getElement("stat-avg-allergens-per-day");
   if (avgAllergensPerDayEl) {
-    avgAllergensPerDayEl.textContent = stats["Average allergens logged per day"] || 0;
+    avgAllergensPerDayEl.textContent = twoDp(stats["Average allergens logged per day"]);
   }
 
   const avgSymptomsPerDayEl = getElement("stat-avg-symptoms-per-day");
   if (avgSymptomsPerDayEl) {
-    avgSymptomsPerDayEl.textContent = stats["Average symptoms logged per day"] || 0;
+    avgSymptomsPerDayEl.textContent = twoDp(stats["Average symptoms logged per day"]);
   }
 
   const emptyState = getElement("analysis-empty-state");
@@ -1678,6 +1684,9 @@ function renderAnalysisStats(stats) {
       let displayValue = value;
       if (key === "Predicted next cycle date" && value) {
         displayValue = value;
+      }
+      if (key === "Average Triptan usage per month" && value != null) {
+        displayValue = twoDp(value);
       }
 
       const statDiv = document.createElement("div");

@@ -210,7 +210,7 @@ def get_special_user_stats(db: Session, user_id: int, tz_offset: int = 0) -> dic
         # right after a month boundary — and a trailing count drops in steps
         # whenever a cluster of doses ages out, which looks like a bug.
         "Triptan usage (last 28 days)": int(count_last28),
-        "Average Triptan usage per month": int(round(average_per_month)),
+        "Average Triptan usage per month": round(average_per_month, 2),
         "Typical cycle length": (
             float(typical_cycle_length) if typical_cycle_length else None
         ),
