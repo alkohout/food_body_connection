@@ -1,8 +1,9 @@
 """Disk-backed PNG cache with stale-while-revalidate.
 
-Cached plots survive server restarts and deploys. When data changes,
-the cache entry is marked stale; the next request serves the old plot
-instantly while a fresh one generates in the background.
+Cached plots survive server restarts and deploys. A plot between one hour
+and one day old is served instantly while a fresh one generates in the
+background. Older than that, or invalidated because the data changed, it is
+regenerated before the response.
 
 Usage in a route:
     @router.get("/plot_foo")
@@ -35,6 +36,12 @@ logger = logging.getLogger(__name__)
 
 CACHE_DIR = Path(os.getenv("PLOT_CACHE_DIR", "/opt/foodbodyconnection/plot_cache"))
 FRESH_TTL = 3600  # seconds — serve without regenerating for 1 hour
+# Past this, an old plot is not served even once: it is regenerated before the
+# response. Stale-while-revalidate is only honest when "stale" means minutes.
+# Without a bound, a plot viewed every few weeks always showed the previous
+# visit's data — the triptan chart served an October image on 24 December.
+# invalidate_cache sets ts=0, so an invalidated entry is always past this.
+MAX_STALE = 86400  # seconds
 
 
 def _png_path(key: str) -> Path:
@@ -83,8 +90,8 @@ def _write(key: str, data: bytes) -> None:
 
 
 def invalidate_cache(key: str) -> None:
-    """Mark a cache entry as stale. Next request serves the old plot
-    immediately and regenerates a fresh one in the background."""
+    """Mark a cache entry as out of date. The next request regenerates it
+    before responding, so new data is never hidden behind the old plot."""
     meta = _meta_path(key)
     if meta.exists():
         _atomic_write(meta, json.dumps({"ts": 0, "key": key}).encode())
@@ -100,8 +107,8 @@ def cached_png(
     if data is not None and age < FRESH_TTL:
         return _response(data)
 
-    if data is not None and background_tasks is not None:
-        # Stale — return old plot immediately, regenerate behind the scenes
+    if data is not None and age < MAX_STALE and background_tasks is not None:
+        # Slightly stale — return old plot immediately, regenerate behind the scenes
         def _regen():
             try:
                 _write(key, generate_fn().getvalue())
@@ -112,7 +119,7 @@ def cached_png(
         background_tasks.add_task(_regen)
         return _response(data)
 
-    # No cache yet — generate synchronously (first ever request)
+    # No cache, too old, or invalidated by new data — generate synchronously
     buf = generate_fn()
     data = buf.getvalue()
     _write(key, data)
