@@ -77,7 +77,7 @@ def plot_triptan_monthly(
             bar.set_alpha(current_alpha if is_cur else 1.0)
 
         ax.axhline(avg, color="#6b7280", linestyle="--", linewidth=1.2,
-                   label=f"Average excl. current month ({avg:.1f})")
+                   label=f"Average excl. current month ({avg:.2f})")
 
         for bar, val in zip(bars, df["count"]):
             ax.text(
